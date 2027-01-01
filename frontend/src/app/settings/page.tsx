@@ -84,10 +84,7 @@ function SettingsSections() {
   const { isAdmin } = useAuth();
   const recommendations = useRecommendations();
   const sections = SECTIONS.filter(
-    (key) =>
-      (key !== "recommendations" || recommendations) &&
-      (key !== "music" || isAdmin) &&
-      (key !== "experimental" || isAdmin || !isDesktop),
+    (key) => (key !== "recommendations" || recommendations) && (key !== "music" || isAdmin),
   );
 
   const raw = params.get("tab");

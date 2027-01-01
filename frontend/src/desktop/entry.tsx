@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { lazy, Suspense, useState, type ComponentType } from "react";
+import { Component, lazy, Suspense, useState, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import { Application } from "@/components/Application";
 import { Loading } from "@/components/Loading";
 import { useI18n } from "@/contexts/I18nContext";
 import AdminLayout from "@/app/admin/layout";
+import PageError from "@/app/error";
 import NotFound from "@/app/not-found";
 import { activateLocale, detectLocale, isLocale, loadDictionary, LOCALE_COOKIE } from "@/lib/i18n";
+import { isMixSlug } from "@/lib/mixes";
 import { initializeTheme } from "@/lib/theme";
 import { ConnectionForm, DownloadsPage } from "./offline";
 import { refreshDesktop, startDesktopStatus, useDesktopStatus } from "./api";
@@ -28,9 +30,7 @@ const Recent = lazy(() =>
     default: m.RecentlyPlayedPage,
   })),
 );
-const MapPage = lazy(() =>
-  import("@/app/map/LibraryMapPage").then((m) => ({ default: m.LibraryMapPage })),
-);
+const MapPage = lazy(() => import("@/app/map/page"));
 const Year = lazy(() => import("@/app/year/page"));
 const Recap = lazy(() => import("@/app/recap/page"));
 const Album = lazy(() =>
@@ -107,8 +107,27 @@ function SignIn() {
   );
 }
 
+// Keep playback and navigation alive if a page fails to render.
+class PageBoundary extends Component<{ path: string }, { error: Error | null }> {
+  state: { error: Error | null } = { error: null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  render() {
+    if (this.state.error)
+      return <PageError error={this.state.error} reset={() => this.setState({ error: null })} />;
+    return <Route path={this.props.path} />;
+  }
+}
+
 function Screen() {
   const path = usePathname();
+  return <PageBoundary key={path} path={path} />;
+}
+
+function Route({ path }: { path: string }) {
   const AdminPage = adminPages[path];
   if (AdminPage)
     return (
@@ -118,11 +137,11 @@ function Screen() {
     );
   const [, segment, id, extra] = path.split("/");
   const Detail =
-    id && extra === undefined && (segment !== "mixes" || ["daily", "new", "top"].includes(id))
+    id && extra === undefined && (segment !== "mixes" || isMixSlug(id))
       ? details[segment]
       : undefined;
   const Page = pages[path] ?? Detail ?? NotFound;
-  return <Page key={path} />;
+  return <Page />;
 }
 
 installNavigation();

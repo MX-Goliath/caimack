@@ -14,6 +14,7 @@ import {
   XIcon,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { webUrl } from "@/desktop/api";
 import { queries } from "@/lib/queries";
 import { useFormat } from "@/lib/useFormat";
 import { useToast } from "@/lib/useToast";
@@ -31,7 +32,7 @@ export function Invitations() {
   const create = useMutation({
     mutationFn: (isAdmin: boolean) => api.createInvitation({ isAdmin }),
     onSuccess: async (created) => {
-      setLink({ id: created.id, url: `${window.location.origin}/invite/${created.token}` });
+      setLink({ id: created.id, url: webUrl(`/invite/${created.token}`) });
       await invitations.refetch();
     },
   });

@@ -6,7 +6,6 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useActiveBook } from "@/contexts/AudiobookContext";
 import { useT } from "@/contexts/I18nContext";
 import { usePlayerUi } from "@/contexts/PlayerUiContext";
-import { isDesktop } from "@/desktop/runtime";
 import { useLibraryDensity } from "@/lib/libraryDensity";
 import { useContentScroll } from "@/lib/scroll";
 import { isTypingTarget } from "@/lib/shortcuts";
@@ -90,7 +89,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       data-queue-docked={!audiobook && queueDocked}
       className="app-shell grid h-dvh grid-cols-[var(--sidebar-width)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] [grid-template-areas:'sidebar_content''player_player'] max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)_auto_auto] max-md:[grid-template-areas:'mobile-header''content''player''nav']"
     >
-      {!isDesktop && <NewYearDecorations />}
+      <NewYearDecorations />
       <a
         href="#content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-100 focus:rounded-md focus:bg-popover focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:shadow-pop"

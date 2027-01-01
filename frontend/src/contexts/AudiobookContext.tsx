@@ -86,7 +86,7 @@ interface AudiobookState {
   downloaded: ReadonlySet<string>;
   transfer: { bookId: string; percent: number } | null;
   download: (book: Audiobook) => void;
-  removeDownload: (book: Audiobook) => void;
+  removeDownload: (id: string) => void;
   cancelDownload: () => void;
   save: (book: Audiobook) => Promise<void>;
   deleteBook: (id: string) => Promise<void>;
@@ -898,11 +898,11 @@ export const AudiobookProvider = memo(function AudiobookProvider({
     }
   };
 
-  const removeDownload = async (book: Audiobook) => {
+  const removeDownload = async (id: string) => {
     if (!scope) return;
-    if (current.current?.book.id === book.id) close();
+    if (current.current?.book.id === id) close();
     try {
-      await removeDownloadedAudiobook(scope, book.id);
+      await removeDownloadedAudiobook(scope, id);
       await catalog.downloads.refetch();
     } catch {
       notify(t("audiobooks.removeFailed"), "error");
@@ -921,6 +921,7 @@ export const AudiobookProvider = memo(function AudiobookProvider({
     await audiobookApi.delete(id);
     if (current.current?.book.id === id) close();
     await catalog.forgetBook(id);
+    if (downloaded.has(id)) await removeDownload(id);
   };
 
   const mirrored =

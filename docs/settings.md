@@ -38,7 +38,7 @@ uses localStorage keys with the `music-streaming.` prefix unless stated otherwis
 | --- | --- | --- |
 | Cookie `ms_locale` | Browser language, then English | Interface language |
 | `theme`, `colorway`, `cover-tone` | Dark, Espresso (`coffee`), on | Brightness, accent palette and cover-derived colors |
-| `new-year-mode`, `winter` (Web) | Automatic, cozy | Seasonal mode and decoration level. Garland, snow, vinyl and drifts start enabled. |
+| `new-year-mode`, `winter` | Automatic, cozy | Seasonal mode and decoration level. Garland, snow, vinyl and drifts start enabled. |
 | `library-view`, `library-density` | Grid, comfortable | Layout and spacing of the library |
 | `track-details` | Neither option selected | Show audio format and/or tempo and key |
 | `player-effects` | Off, intensity 65, sensitivity 65 | Effect and response to music |

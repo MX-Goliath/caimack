@@ -59,6 +59,15 @@ const csp = [
   "frame-ancestors 'none'",
   "form-action 'self'",
 ].join("; ");
+// Electron's protocol handler doesn't expose Sec-Fetch-Dest for workers.
+// Only the bundled upload worker needs WebAssembly for hash-wasm.
+const hashWorkerCsp =
+  "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'";
+const appPermissions = new Set([
+  "clipboard-sanitized-write",
+  "fullscreen",
+  "screen-wake-lock",
+]);
 
 function applicationUrl(raw) {
   try {
@@ -116,7 +125,10 @@ async function serveApp(request, url, client) {
     contentTypes[extension || ".html"],
   );
   if (!response) return new Response(null, { status: 404 });
-  response.headers.set("Content-Security-Policy", csp);
+  response.headers.set(
+    "Content-Security-Policy",
+    /^\/assets\/fileHash\.worker-[\w-]+\.js$/.test(path) ? hashWorkerCsp : csp,
+  );
   return response;
 }
 
@@ -177,15 +189,14 @@ if (!app.requestSingleInstanceLock()) {
       browser.setPermissionRequestHandler(
         (_contents, permission, callback, details) => {
           callback(
-            permission === "clipboard-sanitized-write" &&
+            appPermissions.has(permission) &&
               applicationUrl(details.requestingUrl),
           );
         },
       );
       browser.setPermissionCheckHandler(
         (_contents, permission, requestingOrigin) =>
-          permission === "clipboard-sanitized-write" &&
-          requestingOrigin === origin,
+          appPermissions.has(permission) && requestingOrigin === origin,
       );
       const db = new Storage(join(app.getPath("userData"), "data"));
       client = new Client(db, browser.cookies, {

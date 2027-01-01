@@ -100,15 +100,18 @@ describe("New Year decorations at runtime", () => {
     expect(preferences.get(COLORWAY_STORAGE_KEY)).toBe("plum");
   });
 
-  it("keeps the desktop palette during the season", async () => {
+  it("lets desktop users toggle decorations without changing their palette", async () => {
     const { theme, dataset, preferences } = await setupTheme(new Date(2026, 11, 1), true);
     preferences.set(NEW_YEAR_MODE_STORAGE_KEY, "on");
     theme.initializeTheme();
     const stop = theme.watchNewYearTheme();
 
     expect(dataset.colorway).toBe("cover");
+    expect(dataset.newYear).toBe("on");
+    theme.setNewYearMode("off");
     expect(dataset.newYear).toBeUndefined();
-    expect(vi.getTimerCount()).toBe(0);
+    expect(dataset.colorway).toBe("cover");
     stop();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

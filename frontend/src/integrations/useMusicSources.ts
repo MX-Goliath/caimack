@@ -2,8 +2,9 @@
 
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { isDesktop } from "@/desktop/runtime";
 import { storedSetting } from "@/lib/storage";
 import { musicApi } from "./music";
 import { useAvailableIntegrations } from "./registry";
@@ -81,10 +82,21 @@ export function useMusicSources(enabled: boolean) {
     staleTime: 10_000,
     meta: { handlesError: true },
   });
+  const checkBrowser = isDesktop && enabled && native.some(({ id }) => id === "vk");
+  const { refetch } = catalog;
+  useEffect(() => {
+    if (!checkBrowser) return;
+    // Switching to the browser and back may leave the Electron window visible.
+    const refresh = () => void refetch({ cancelRefetch: false });
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [checkBrowser, refetch]);
+
   const sources = (catalog.data ?? []).flatMap((source) => {
     if (source.id === "vk" || source.id === "yandex") {
       if (!native.some(({ id }) => id === source.id)) return [];
-      if (source.id === "vk" && vk !== "ready") {
+      // Electron uses the server's status for the browser paired with this account.
+      if (source.id === "vk" && !isDesktop && vk !== "ready") {
         return [
           { ...source, status: "needsBrowser" as const, audioStatus: "needsBrowser" as const },
         ];

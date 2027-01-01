@@ -106,6 +106,8 @@ export const en = {
   "audiobooks.delete": "Delete audiobook",
   "audiobooks.deleteConfirm":
     "Delete “{name}” from the catalog for everyone? Its audio file or entire book folder will be permanently deleted from the server.",
+  "audiobooks.deleteDownloadedConfirm":
+    "Delete “{name}” from the catalog for everyone? Its audio file or entire book folder will be permanently deleted from the server. The downloaded copy on this device will also be removed.",
   "audiobooks.deleted": "Audiobook deleted.",
   "audiobooks.deleteFailed": "Could not delete the audiobook.",
   "audiobooks.missing": "This audiobook is unavailable.",
@@ -906,6 +908,9 @@ export const en = {
 
   "vkMusic.startHint":
     "Install the Caimack VK Music extension, then sign in and leave VK Music open in this browser.",
+  "vkMusic.desktopHint":
+    "Sign in to the same Caimack account in a browser with the Caimack VK Music extension. Keep the music settings and VK Music tabs open in that browser.",
+  "vkMusic.openBrowser": "Open settings in browser",
   "rules.note":
     "These preferences apply to recommendations. Your library and favorites stay available.",
   "rules.emptyTitle": "Nothing excluded",

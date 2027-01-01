@@ -270,7 +270,7 @@ function BookActions({ book }: { book: Audiobook }) {
               {t("audiobooks.cancelDownload")}
             </DropdownMenuItem>
           ) : local ? (
-            <DropdownMenuItem onSelect={() => removeDownload(book)}>
+            <DropdownMenuItem onSelect={() => removeDownload(book.id)}>
               <Trash2Icon size={16} />
               {t("audiobooks.removeDownload")}
             </DropdownMenuItem>
@@ -477,7 +477,7 @@ export function AudiobooksPage() {
                   </Button>
                 ))}
             </div>
-            {isAdmin && !isDesktop && (
+            {isAdmin && (
               <UploadAudiobookAction
                 online={online}
                 onUploaded={() => {
@@ -621,12 +621,15 @@ function BookDetail({ book }: { book: Audiobook }) {
                 size="icon"
                 aria-label={downloadLabel}
                 title={downloadLabel}
-                disabled={!availableOffline && !working && (!online || Boolean(transfer))}
+                disabled={
+                  deletion.isPending ||
+                  (!availableOffline && !working && (!online || Boolean(transfer)))
+                }
                 onClick={() =>
                   working
                     ? cancelDownload()
                     : availableOffline
-                      ? removeDownload(book)
+                      ? removeDownload(book.id)
                       : download(book)
                 }
               >
@@ -661,17 +664,22 @@ function BookDetail({ book }: { book: Audiobook }) {
                 <PencilIcon size={18} />
               </Button>
             )}
-            {isAdmin && !isDesktop && (
+            {isAdmin && (
               <Button
                 variant="ghost"
                 size="icon"
                 aria-label={t("audiobooks.delete")}
                 title={t("audiobooks.delete")}
-                disabled={!online || deletion.isPending}
+                disabled={!online || working || deletion.isPending}
                 onClick={() =>
                   confirm({
                     title: t("audiobooks.delete"),
-                    description: t("audiobooks.deleteConfirm", { name: book.title }),
+                    description: t(
+                      availableOffline
+                        ? "audiobooks.deleteDownloadedConfirm"
+                        : "audiobooks.deleteConfirm",
+                      { name: book.title },
+                    ),
                     confirmLabel: t("action.delete"),
                     destructive: true,
                     action: () => deletion.mutate(book.id),

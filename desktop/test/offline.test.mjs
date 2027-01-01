@@ -14,7 +14,7 @@ import { setTimeout } from "node:timers/promises";
 import { test } from "node:test";
 import { Client } from "../app/client.mjs";
 import { download, fileInfo } from "../app/files.mjs";
-import { origin, serverOrigin } from "../app/server.mjs";
+import { origin, providerArtwork, serverOrigin } from "../app/server.mjs";
 import { Storage } from "../app/storage.mjs";
 import { Mirror, safeName } from "../app/sync.mjs";
 import { fixture, track, user } from "../test-support/server.mjs";
@@ -99,6 +99,44 @@ async function context(t) {
     },
   };
 }
+
+test("provider covers use only approved image hosts, without cookies or redirects", async (t) => {
+  const signal = new AbortController().signal;
+  const get = t.mock.method(globalThis, "fetch", async (_url, options) => {
+    assert.equal(options.credentials, "omit");
+    assert.equal(options.redirect, "error");
+    return new Response("cover", {
+      headers: { "content-type": "image/webp", "set-cookie": "other=1" },
+    });
+  });
+  for (const url of [
+    null,
+    "https://avatars.yandex.net.example.com/",
+    "https://someone@userapi.com/",
+    "https://userapi.com:8443/",
+    "http://avatars.yandex.net/",
+    "https://localhost/",
+  ]) {
+    assert.equal((await providerArtwork(url, signal)).status, 403);
+  }
+  assert.equal(get.mock.callCount(), 0);
+  for (const url of [
+    "https://avatars.mds.yandex.net/cover",
+    "https://sun.userapi.com/cover",
+  ]) {
+    const response = await providerArtwork(url, signal);
+    assert.equal(await response.text(), "cover");
+    assert.equal(response.headers.get("set-cookie"), null);
+  }
+  get.mock.mockImplementation(
+    async () =>
+      new Response("<html>", { headers: { "content-type": "text/html" } }),
+  );
+  assert.equal(
+    (await providerArtwork("https://vkcdn.ru/", signal)).status,
+    404,
+  );
+});
 
 test("recent API responses replace connectivity probes without blocking recovery", async (t) => {
   const { client, request } = await context(t);

@@ -65,8 +65,8 @@ distances in the active projection and keeps up to 300 tracks closest to the
 selection centre.
 
 Use the projection button to switch between the galaxy and the Canvas 2D map.
-The browser also switches to 2D if WebGL 2 is unavailable or the context is
-lost. The desktop app opens the Canvas 2D map.
+The web and desktop apps remember your choice on this device. Both switch to
+2D if WebGL 2 is unavailable or the context is lost.
 
 ![Canvas 2D library map showing clusters of tracks and the area selection control](screenshots/landing/map.webp)
 

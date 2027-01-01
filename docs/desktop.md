@@ -14,6 +14,10 @@ a [folder you can open in another player](#library-synchronization).
 3. Sign in with your existing account. Open an album and play a track to
    check the connection.
 
+Use **Alt + ←** and **Alt + →** to go back and forward. Returning to Home
+restores your scroll position. Shared music links and invitations use the
+server address you entered when connecting.
+
 The portable Windows executable keeps its profile and individual downloads in
 `Caimack Data` beside the executable. Synchronized libraries stay in their
 selected folder. Windows may require you to sign in after you move the portable
@@ -94,6 +98,19 @@ npm run test:smoke --prefix desktop
 host. On Windows, `make desktop-windows` builds the x64 NSIS installer and
 portable executable. On Linux, `make desktop-linux` builds the x86-64 AppImage,
 Debian package and tarball. The output directory is `desktop/release`.
+
+To package just the AppImage with the current web interface, install the
+dependencies above and run these commands from the repository root. The test
+uses a temporary profile and a local test server.
+
+```sh
+npm run dist:appimage --prefix desktop
+version=$(node -p "require('./desktop/package.json').version")
+node desktop/test-support/smoke.mjs "desktop/release/caimack-desktop-$version-linux-x86_64.AppImage"
+```
+
+Append `--simulate-no-webgl` to the last command to check the 2D map fallback
+when WebGL 2 is unavailable.
 
 On Arch Linux, `make desktop-arch` also builds the native `.pkg.tar.zst` with
 `makepkg`. Find it under `desktop/release/arch` and install it with

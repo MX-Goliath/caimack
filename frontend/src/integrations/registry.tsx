@@ -9,8 +9,8 @@ import { isDesktop } from "@/desktop/runtime";
 
 interface Integration {
   id: string;
-  webOnly?: boolean;
   Settings: ComponentType;
+  DesktopSettings?: ComponentType;
   Runtime?: ComponentType;
 }
 
@@ -23,8 +23,10 @@ const integrations: readonly Integration[] = [
   },
   {
     id: "vk",
-    webOnly: true,
     Settings: dynamic(() => import("./vk/Settings").then((module) => module.VkMusicSettings)),
+    DesktopSettings: dynamic(() =>
+      import("./vk/Settings").then((module) => module.VkDesktopSettings),
+    ),
     Runtime: dynamic(() =>
       import("./vk/MusicBrowserRuntime").then((module) => module.MusicBrowserRuntime),
     ),
@@ -37,7 +39,11 @@ export function availableIntegrations(
   desktop: boolean,
 ) {
   if (!isAdmin) return [];
-  return integrations.filter(({ id, webOnly }) => !(desktop && webOnly) && enabled?.includes(id));
+  return integrations
+    .filter(({ id }) => enabled?.includes(id))
+    .map((entry): Integration =>
+      desktop && entry.DesktopSettings ? { id: entry.id, Settings: entry.DesktopSettings } : entry,
+    );
 }
 
 export function useAvailableIntegrations() {

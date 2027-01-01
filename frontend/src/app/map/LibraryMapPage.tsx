@@ -80,18 +80,15 @@ function useMapLayers(): [ReadonlySet<MapLayer>, (layer: MapLayer) => void] {
   return [layers, toggle];
 }
 
-export function LibraryMapPage({ Galaxy }: { Galaxy?: GalaxySurface }) {
+export function LibraryMapPage({ Galaxy }: { Galaxy: GalaxySurface }) {
   const t = useT();
-  const [mode, setMode] = useState<{ projection: MapProjection; canUse3d: boolean } | null>(
-    Galaxy ? null : { projection: "2d", canUse3d: false },
-  );
+  const [mode, setMode] = useState<ReturnType<typeof initialMapMode> | null>(null);
   useEffect(() => {
-    if (!Galaxy) return;
     const frame = requestAnimationFrame(() => {
       setMode(initialMapMode());
     });
     return () => cancelAnimationFrame(frame);
-  }, [Galaxy]);
+  }, []);
   const fallback = useCallback(() => setMode({ projection: "2d", canUse3d: false }), []);
   const projection = mode?.projection ?? "2d";
   const map = useQuery({ ...queries.libraryMap(projection), enabled: mode !== null });
@@ -156,7 +153,7 @@ function MapExplorer({
   totalTracks: number;
   status: string | null;
   projection: MapProjection;
-  Galaxy?: GalaxySurface;
+  Galaxy: GalaxySurface;
   onUnavailable: () => void;
   onSwitchProjection?: () => void;
 }) {
@@ -382,7 +379,7 @@ function MapExplorer({
 
       <div className="map-workspace">
         <div className="map-stage">
-          {projection === "3d" && Galaxy ? (
+          {projection === "3d" ? (
             <Suspense fallback={null}>
               <Galaxy {...surface} onUnavailable={onUnavailable} />
             </Suspense>

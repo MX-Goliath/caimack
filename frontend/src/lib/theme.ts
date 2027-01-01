@@ -3,7 +3,6 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { isDesktop } from "@/desktop/runtime";
 import { readStored, writeStored } from "@/lib/storage";
 import type { CoverTone } from "./coverTone";
 import {
@@ -74,7 +73,7 @@ function resolve(value: ThemeChoice): Palette {
 }
 
 function decorationsActive(date: Date): boolean {
-  return !isDesktop && isNewYearModeActive(getNewYearMode(), date);
+  return isNewYearModeActive(getNewYearMode(), date);
 }
 
 function apply(date = new Date()): void {
@@ -120,8 +119,6 @@ export function watchSystemTheme(): () => void {
 }
 
 export function watchNewYearTheme(): () => void {
-  if (isDesktop) return () => {};
-
   let midnightTimer: number;
   const refresh = () => {
     const now = new Date();

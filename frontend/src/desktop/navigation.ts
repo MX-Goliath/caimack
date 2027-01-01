@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useMemo, useSyncExternalStore } from "react";
-import { scrollContentToTop } from "@/lib/scroll";
 import { isCatalogRedirect } from "@/lib/searchNavigation";
 
 const navigationEvent = "caimack:navigate";
@@ -8,6 +7,14 @@ const navigationEvent = "caimack:navigate";
 export function installNavigation() {
   const initial = new URL(location.href);
   if (moveCatalogToSearch(initial)) history.replaceState(history.state, "", initial);
+
+  window.addEventListener("keydown", (event) => {
+    if (event.defaultPrevented || !event.altKey || event.ctrlKey || event.shiftKey || event.metaKey)
+      return;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    history.go(event.key === "ArrowLeft" ? -1 : 1);
+  });
 
   for (const method of ["pushState", "replaceState"] as const) {
     const change = history[method].bind(history);
@@ -62,9 +69,9 @@ export function navigate(href: string, replace = false, scroll = true) {
   if (url.origin !== location.origin) return;
   moveCatalogToSearch(url);
   if (url.href === location.href) return;
-  const changedPage = url.pathname !== location.pathname;
-  history[replace ? "replaceState" : "pushState"](null, "", url);
-  if (changedPage && scroll) scrollContentToTop();
+  // The shared scroll hook restores the destination after the route has rendered.
+  const state = scroll ? null : { caimackScrollTop: document.getElementById("content")?.scrollTop };
+  history[replace ? "replaceState" : "pushState"](state, "", url);
 }
 
 const router = {

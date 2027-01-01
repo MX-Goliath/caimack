@@ -4,7 +4,6 @@
 
 import { Switch } from "@/components/ui/switch";
 import { useT } from "@/contexts/I18nContext";
-import { isDesktop } from "@/desktop/runtime";
 import { WinterSettings } from "./WinterSettings";
 import { Panel } from "./Panel";
 import { useSetAudiobookExperiment } from "@/lib/audiobookExperiment";
@@ -16,7 +15,7 @@ export function Experimental({ showAudiobooks }: { showAudiobooks: boolean }) {
   const t = useT();
   return (
     <Panel title={t("settings.experimental")}>
-      {!isDesktop && <WinterSettings />}
+      <WinterSettings />
       {showAudiobooks && <AudiobookSetting />}
       <AutoTransferSetting />
     </Panel>

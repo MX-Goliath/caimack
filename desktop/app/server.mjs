@@ -6,6 +6,57 @@ import { BlockList, isIP } from "node:net";
 import { Readable } from "node:stream";
 
 export const origin = "https://caimack.desktop.invalid";
+// Match the provider image hosts in deploy/Caddyfile. Do not send the app's
+// cookies or follow redirects to a different host.
+const vkArtworkHosts = [
+  "vkuserphoto.ru",
+  "vkuseraudio.net",
+  "vkuseraudio.ru",
+  "okcdn.ru",
+  "vkcdn.ru",
+  "userapi.com",
+];
+
+function artworkHost(host) {
+  return (
+    host === "avatars.yandex.net" ||
+    host === "avatars.mds.yandex.net" ||
+    vkArtworkHosts.some(
+      (domain) => host === domain || host.endsWith("." + domain),
+    )
+  );
+}
+
+export async function providerArtwork(value, signal) {
+  const url = URL.parse(value);
+  if (
+    url?.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    url.port ||
+    !artworkHost(url.hostname)
+  )
+    return new Response(null, { status: 403 });
+
+  const image = await fetch(url, {
+    redirect: "error",
+    credentials: "omit",
+    signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+  });
+  const type = image.headers.get("content-type")?.split(";")[0];
+  if (!image.ok || !/^image\/(jpeg|png|webp|avif|gif)$/i.test(type)) {
+    await image.body?.cancel();
+    return new Response(null, { status: 404 });
+  }
+  return new Response(image.body, {
+    headers: {
+      "Content-Type": type,
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "private, max-age=3600",
+    },
+  });
+}
+
 const authCookies = ["ms_access", "ms_refresh"];
 const offlineStatuses = new Set([
   502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 527, 530,

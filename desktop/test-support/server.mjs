@@ -278,10 +278,73 @@ export async function fixture({ trackCount = 1, isAdmin = false } = {}) {
     if (path === "/api/auth/logout") return response.writeHead(204).end();
     if (path === "/api/config")
       return json({
-        recommendationsEnabled: false,
+        recommendationsEnabled: state.recommendationsEnabled ?? false,
         accessTokenMinutes: 15,
         integrations: ["yandex", "vk"],
       });
+    if (path === "/api/library/map") {
+      state.projection = url.searchParams.get("projection") ?? "2d";
+      return json({
+        totalTracks: 1,
+        points: [
+          {
+            id: track.id,
+            title: track.title,
+            artist: track.artistName,
+            x: 0.4,
+            y: 0.6,
+            ...(state.projection === "3d" && { z: 0.5 }),
+            plays: 1,
+            hasCover: false,
+          },
+        ],
+      });
+    }
+    if (path === "/api/admin/users") return json(pagina([]));
+    if (path === "/api/admin/invitations")
+      return json(
+        request.method === "POST"
+          ? { id: albumId, token: "fixture-invite" }
+          : [],
+      );
+    if (path === "/api/experiments/audiobooks")
+      return json({ enabled: !!state.audiobooks });
+    if (path === "/api/audiobooks") return json(state.book ? [state.book] : []);
+    if (
+      path.startsWith("/api/audiobooks/uploads/") &&
+      request.method === "PUT"
+    ) {
+      const form = await new Request(url, {
+        method: "PUT",
+        headers: request.headers,
+        body: request,
+        duplex: "half",
+      }).formData();
+      const file = form.get("file");
+      if (!file || !Buffer.from(await file.arrayBuffer()).equals(state.wave))
+        return json({ detail: "Invalid chapter" }, 400);
+      state.book = {
+        id: albumId,
+        title: form.get("title"),
+        durationMs: 4000,
+        chapters: [
+          {
+            id: track.id,
+            title: file.name,
+            durationMs: 4000,
+            sizeBytes: file.size,
+            streamUrl: "/api/tracks/" + track.id + "/stream",
+          },
+        ],
+        saved: false,
+        progress: null,
+      };
+      return response.writeHead(204).end();
+    }
+    if (path === "/api/audiobooks/" + albumId && request.method === "DELETE") {
+      state.book = null;
+      return response.writeHead(204).end();
+    }
     if (path === "/api/me/library" && request.method === "GET")
       return json(personal.savedLibrary);
     if (path === "/api/me/settings") {
@@ -435,6 +498,19 @@ export async function fixture({ trackCount = 1, isAdmin = false } = {}) {
     if (path === "/api/playlists") return json([playlist]);
     if (path === "/api/playlists/public")
       return json([{ ...playlist, name: "Public Playlist", isPublic: true }]);
+    if (path === "/api/tracks/upload/check") {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      const { files } = JSON.parse(Buffer.concat(chunks));
+      state.probe = files[0];
+      return json({
+        files: files.map(({ fileName }) => ({
+          fileName,
+          basis: "Hash",
+          verdict: "New",
+        })),
+      });
+    }
     if (path === "/api/tracks/upload") {
       request.resume();
       const fileName = decodeURIComponent(request.headers["x-file-name"] ?? "");
@@ -463,8 +539,23 @@ export async function fixture({ trackCount = 1, isAdmin = false } = {}) {
           status: "ready",
           audioStatus: "ready",
         },
+        {
+          id: "vk",
+          name: "VK Music",
+          capabilities: {
+            tracks: true,
+            albums: false,
+            playlist: true,
+            audio: true,
+          },
+          status: state.vkStatus ?? "needsBrowser",
+          audioStatus: state.vkStatus ?? "needsBrowser",
+        },
       ]);
-    if (path === "/api/music/search")
+    if (path === "/api/music/search") {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      state.searchSources = JSON.parse(Buffer.concat(chunks)).sources;
       return json(
         {
           source: "yandex",
@@ -492,6 +583,7 @@ export async function fixture({ trackCount = 1, isAdmin = false } = {}) {
         200,
         { "Content-Type": "application/x-ndjson" },
       );
+    }
     if (path === "/api/favorites")
       return json(pagina(state.favorite ? [currentTrack()] : []));
     if (path === "/api/sync/status")

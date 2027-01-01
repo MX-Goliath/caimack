@@ -5,6 +5,7 @@
 import { useAuth } from "@/contexts/AuthContext";
 import { useT } from "@/contexts/I18nContext";
 import { usePlayerActions } from "@/contexts/PlayerContext";
+import { webUrl } from "@/desktop/api";
 import { api } from "@/lib/api";
 import { recordEvent } from "@/lib/events";
 import { creditsOf, formatArtists } from "@/lib/format";
@@ -61,10 +62,8 @@ export function useTrackMenuActions({
   };
 
   const share = async () => {
-    const path = track.albumId ? `/albums/${track.albumId}` : `/artists/${track.artistId}`;
-    const url = `${window.location.origin}${path}`;
-
     try {
+      const url = webUrl(track.albumId ? `/albums/${track.albumId}` : `/artists/${track.artistId}`);
       if (navigator.share) {
         await navigator.share({
           title: track.title,

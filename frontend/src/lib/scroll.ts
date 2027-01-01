@@ -3,7 +3,6 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
-import { isDesktop } from "@/desktop/runtime";
 
 interface ScrollPosition {
   top: number;
@@ -27,11 +26,14 @@ export function useContentScroll(pathname: string | null) {
 
   useLayoutEffect(() => {
     const main = content.current;
-    if (!main || !pathname || isDesktop) return;
+    if (!main || !pathname) return;
 
     const entry = window.navigation?.currentEntry;
     const home = pathname === "/";
-    const saved = (entry && positions.current.get(entry)) ?? (home ? lastHome.current : { top: 0 });
+    const top = history.state?.caimackScrollTop;
+    const fallback = home ? lastHome.current : { top: 0 };
+    const saved: ScrollPosition =
+      (entry && positions.current.get(entry)) ?? (typeof top === "number" ? { top } : fallback);
     const position: ScrollPosition = { top: saved.top };
     if (entry) positions.current.set(entry, position);
     if (home) lastHome.current = position;
@@ -93,10 +95,13 @@ export function useContentScroll(pathname: string | null) {
     };
     if (home) main.addEventListener("click", captureLink, true);
     main.addEventListener("scroll", remember);
+    // A history change can happen before the browser delivers the last scroll event.
+    window.navigation?.addEventListener("navigate", remember);
     return () => {
       finish();
       main.removeEventListener("click", captureLink, true);
       main.removeEventListener("scroll", remember);
+      window.navigation?.removeEventListener("navigate", remember);
     };
   }, [pathname]);
 

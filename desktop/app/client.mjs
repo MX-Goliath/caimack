@@ -7,6 +7,7 @@ import { Assets, Downloads, assetRoute, isTrack } from "./downloads.mjs";
 import {
   origin,
   network,
+  providerArtwork,
   serverOrigin,
   Unavailable,
   ServerSession,
@@ -375,6 +376,14 @@ export class Client {
   }
 
   async desktop(request, path) {
+    if (request.method === "GET" && path === "/desktop/artwork") {
+      if (!this.db.get("user")?.isAdmin)
+        return problem("Administrator access required.", 403);
+      return providerArtwork(
+        new URL(request.url).searchParams.get("url"),
+        request.signal,
+      );
+    }
     if (
       request.method === "GET" &&
       ["/desktop/offline-home", "/desktop/local-radio"].includes(path)

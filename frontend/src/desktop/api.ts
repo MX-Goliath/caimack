@@ -78,6 +78,14 @@ export async function desktopRequest<T>(path: string, body?: unknown, method = "
 }
 
 let status: DesktopStatus | null = null;
+
+// Links copied out of Electron must point at the configured Caimack server.
+export function webUrl(path: `/${string}`): string {
+  const origin = isDesktop ? status?.server : window.location.origin;
+  if (!origin) throw new Error("No Caimack server configured");
+  return origin + path;
+}
+
 type StatusUpdate = Omit<DesktopStatus, "downloads" | "localTracks"> &
   Partial<Pick<DesktopStatus, "downloads" | "localTracks">> & {
     progress: { id: string; bytes: number; total: number | null }[];

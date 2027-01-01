@@ -101,8 +101,10 @@ it.each([
   { isDesktop: false, isAdmin: true, enabled: true, showsUpload: true },
   { isDesktop: false, isAdmin: false, enabled: true, showsUpload: false },
   { isDesktop: false, isAdmin: true, enabled: false, showsUpload: false },
-  { isDesktop: true, isAdmin: true, enabled: true, showsUpload: false },
-])("gates web uploads (desktop=$isDesktop, admin=$isAdmin, enabled=$enabled)", (test) => {
+  { isDesktop: true, isAdmin: true, enabled: true, showsUpload: true },
+  { isDesktop: true, isAdmin: false, enabled: true, showsUpload: false },
+  { isDesktop: true, isAdmin: true, enabled: false, showsUpload: false },
+])("gates uploads (desktop=$isDesktop, admin=$isAdmin, enabled=$enabled)", (test) => {
   Object.assign(session, test);
   const html = renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>

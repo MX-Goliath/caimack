@@ -10,8 +10,9 @@ it("exposes only client integrations advertised by the server to administrators"
   expect(availableIntegrations(true, enabled, false).map(({ id }) => id)).toEqual(["yandex", "vk"]);
 });
 
-it("excludes the browser bridge from desktop", () => {
+it("offers VK through a connected browser without running the extension bridge on desktop", () => {
   const integrations = availableIntegrations(true, ["vk", "yandex"], true);
-  expect(integrations.map(({ id }) => id)).toEqual(["yandex"]);
+  expect(integrations.map(({ id }) => id)).toEqual(["yandex", "vk"]);
   expect(integrations.some(({ Runtime }) => Runtime)).toBe(false);
+  expect(availableIntegrations(true, ["vk"], false)[0].Runtime).toBeDefined();
 });
