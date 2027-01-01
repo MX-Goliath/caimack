@@ -30,7 +30,7 @@ pub(super) const COVER_TRACKS_SQL: &str = "
                  'albumTitle', cover.album_title, 'hasCover', true)
           FROM (SELECT DISTINCT ON (a.id) pt.track_id, t.title, a.id AS album_id, a.title AS album_title,
                        pt.position, pt.id AS entry_id
-                FROM playlist_tracks pt JOIN tracks t ON t.id = pt.track_id JOIN albums a ON a.id = t.album_id
+                FROM playlist_tracks pt JOIN readable_tracks t ON t.id = pt.track_id JOIN albums a ON a.id = t.album_id
                 WHERE pt.playlist_id = p.id AND a.cover_path IS NOT NULL
                 ORDER BY a.id, pt.position, pt.id) AS cover
           ORDER BY cover.position, cover.entry_id LIMIT 4)";
@@ -133,12 +133,12 @@ pub fn select() -> QueryBuilder<Postgres> {
 fn select_with(extra_columns: &str) -> QueryBuilder<Postgres> {
     QueryBuilder::new(format!(
         "SELECT p.id, p.name, p.description, p.is_public, p.user_id AS owner_id, u.username AS owner_name,
-                (SELECT count(*)::int FROM playlist_tracks pt WHERE pt.playlist_id = p.id) AS track_count,
+                (SELECT count(*)::int FROM playlist_tracks pt JOIN readable_tracks t ON t.id=pt.track_id WHERE pt.playlist_id = p.id) AS track_count,
                 (SELECT COALESCE(SUM(t.duration_seconds), 0)::int FROM playlist_tracks pt
-                   JOIN tracks t ON t.id = pt.track_id WHERE pt.playlist_id = p.id) AS duration_seconds,
+                   JOIN readable_tracks t ON t.id = pt.track_id WHERE pt.playlist_id = p.id) AS duration_seconds,
                 p.cover_path IS NOT NULL AS has_cover,
                 (SELECT pt.track_id FROM playlist_tracks pt
-                   JOIN tracks t ON t.id = pt.track_id JOIN albums a ON a.id = t.album_id
+                   JOIN readable_tracks t ON t.id = pt.track_id JOIN albums a ON a.id = t.album_id
                    WHERE pt.playlist_id = p.id AND a.cover_path IS NOT NULL
                    ORDER BY pt.position, pt.id LIMIT 1) AS cover_track_id,
                 {COVER_TRACKS_SQL} AS cover_tracks,
@@ -202,7 +202,7 @@ pub async fn detail(db: &PgPool, user: Uuid, id: Uuid) -> AppResult<PlaylistDeta
     query.push(" ORDER BY pt.position, pt.id");
     let tracks = tracks::fetch(&mut *tx, query).await?;
     let dates: Vec<(Uuid, DateTime<Utc>)> = sqlx::query_as(
-        "SELECT track_id, added_at FROM playlist_tracks WHERE playlist_id = $1 AND added_at IS NOT NULL",
+        "SELECT track_id, added_at FROM playlist_tracks pt JOIN readable_tracks t ON t.id=pt.track_id WHERE playlist_id = $1 AND added_at IS NOT NULL",
     )
     .bind(id)
     .fetch_all(&mut *tx)
@@ -398,7 +398,7 @@ pub async fn change_membership(
 
 pub async fn track_ids(db: impl sqlx::PgExecutor<'_>, user: Uuid, id: Uuid) -> AppResult<Vec<Uuid>> {
     sqlx::query_scalar(
-        "SELECT ARRAY(SELECT track_id FROM playlist_tracks WHERE playlist_id = p.id ORDER BY position, id)
+        "SELECT ARRAY(SELECT track_id FROM playlist_tracks pt JOIN readable_tracks t ON t.id=pt.track_id WHERE playlist_id = p.id ORDER BY position, pt.id)
          FROM playlists p WHERE p.id = $1 AND (p.user_id = $2 OR p.is_public)",
     )
     .bind(id)

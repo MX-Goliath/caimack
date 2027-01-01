@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT track_id AS \"track_id!\" FROM listening_history WHERE user_id = $1\n           GROUP BY track_id ORDER BY max(played_at) DESC LIMIT $2 OFFSET $3",
+  "query": "SELECT track_id AS \"track_id!\" FROM listening_history h JOIN readable_tracks t ON t.id=h.track_id WHERE user_id = $1\n           GROUP BY track_id ORDER BY max(played_at) DESC LIMIT $2 OFFSET $3",
   "describe": {
     "columns": [
       {
@@ -26,5 +26,5 @@
       false
     ]
   },
-  "hash": "afac0cc734a73e94078fe40272341de4655d287e35de03492898e741ecfa3f30"
+  "hash": "ca91f7aebfed329adb9b478c8973d700102ad2df2fdc78d27af09c3eeb1a6561"
 }

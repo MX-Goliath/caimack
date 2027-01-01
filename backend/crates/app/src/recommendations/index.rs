@@ -116,7 +116,7 @@ async fn signature(db: impl sqlx::PgExecutor<'_>) -> sqlx::Result<Signature> {
            FROM catalog_revision CROSS JOIN (
                SELECT count(*) AS vectors,
                       bit_xor(hash_record_extended(ROW(e.track_id, e.xmin, c.tempo_bpm, c.musical_key, c.loudness_lufs), 0)) AS fingerprint
-               FROM track_embeddings e JOIN tracks t ON t.id = e.track_id
+               FROM track_embeddings e JOIN readable_tracks t ON t.id = e.track_id
                LEFT JOIN track_cues c ON c.track_id = t.id AND c.source_hash = t.content_hash AND c.version = $4 AND c.succeeded"#,
         ") v",
         media::cues::VERSION
@@ -155,13 +155,13 @@ async fn load_rows(db: &mut PgConnection, count: usize) -> crate::AppResult<Snap
     tracing::info!(count, matrix_bytes, "Allocating recommendation matrix");
     let mut snapshot = Snapshot::try_with_capacity(mert::DIMENSION, count).map_err(crate::AppError::internal)?;
     let mut rows = current_embeddings!(
-        r#"SELECT e.track_id, e.vector, t.artist_id, t.album_id, t.genre_id, t.duration_seconds, t.year,
-                  t.created_at, t.content_hash, t.title, ar.name AS artist_name,
+        r#"SELECT e.track_id, e.vector, t.artist_id AS "artist_id!", t.album_id, t.genre_id, t.duration_seconds AS "duration_seconds!", t.year,
+                  t.created_at AS "created_at!", t.content_hash AS "content_hash!", t.title AS "title!", ar.name AS artist_name,
                   COALESCE(s.popularity_score, 0) AS "popularity!",
                   c.tempo_bpm AS "tempo_bpm?", c.musical_key AS "musical_key?", c.loudness_lufs AS "loudness_lufs?",
                   ARRAY(SELECT ta.artist_id FROM track_artists ta WHERE ta.track_id = t.id ORDER BY ta.position) AS "credits!"
            FROM track_embeddings e
-           JOIN tracks t ON t.id = e.track_id
+           JOIN readable_tracks t ON t.id = e.track_id
            JOIN artists ar ON ar.id = t.artist_id
            LEFT JOIN track_stats s ON s.track_id = t.id
            LEFT JOIN track_cues c ON c.track_id = t.id AND c.source_hash = t.content_hash AND c.version = $4 AND c.succeeded"#,
@@ -204,7 +204,7 @@ pub(crate) async fn radio_sections(
 ) -> sqlx::Result<HashMap<Uuid, Vec<f32>>> {
     let mut rows = sqlx::query!(
         r#"SELECT e.track_id, e.source_hash, e.radio_sections AS "sections!"
-           FROM track_embeddings e JOIN tracks t ON t.id = e.track_id
+           FROM track_embeddings e JOIN readable_tracks t ON t.id = e.track_id
            WHERE e.track_id = ANY($1) AND e.succeeded AND e.model_id = $2 AND e.strategy = $3
              AND e.dimension = $4 AND e.source_hash = t.content_hash AND e.radio_sections IS NOT NULL
              AND cardinality(e.radio_sections) BETWEEN $4 * 2 AND $4 * 4"#,

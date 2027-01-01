@@ -87,12 +87,15 @@ pub async fn probe(db: &PgPool, user: Uuid, files: Vec<ProbeFile>) -> AppResult<
     let known: HashMap<String, Uuid> = if distinct.is_empty() {
         HashMap::new()
     } else {
-        sqlx::query!("SELECT content_hash, id FROM tracks WHERE content_hash = ANY($1)", &distinct)
-            .fetch_all(db)
-            .await?
-            .into_iter()
-            .map(|row| (row.content_hash, row.id))
-            .collect()
+        sqlx::query!(
+            "SELECT content_hash, id FROM tracks WHERE missing_since IS NULL AND content_hash = ANY($1)",
+            &distinct
+        )
+        .fetch_all(db)
+        .await?
+        .into_iter()
+        .map(|row| (row.content_hash, row.id))
+        .collect()
     };
     let by_hash: HashMap<usize, Uuid> =
         hashes.iter().filter_map(|(index, hash)| known.get(hash).map(|id| (*index, *id))).collect();
@@ -143,7 +146,7 @@ async fn match_by_tags(
         r#"SELECT t.id, t.normalized_title, t.duration_seconds,
                   ARRAY(SELECT a.normalized_name FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
                         WHERE ta.track_id = t.id) AS "artist_keys!"
-           FROM tracks t WHERE t.normalized_title = ANY($1) ORDER BY t.id"#,
+           FROM tracks t WHERE t.missing_since IS NULL AND t.normalized_title = ANY($1) ORDER BY t.id"#,
         &titles
     )
     .fetch_all(db)

@@ -129,7 +129,7 @@ impl Manifest {
             let mut first = true;
             let mut rows = sqlx::query_as::<_, (Uuid, Uuid, Option<chrono::DateTime<chrono::Utc>>)>(
                 "SELECT pt.playlist_id,pt.track_id,pt.added_at FROM playlist_tracks pt
-                 JOIN playlists p ON p.id=pt.playlist_id WHERE (p.user_id=$1 OR p.is_public)
+                 JOIN readable_tracks t ON t.id=pt.track_id JOIN playlists p ON p.id=pt.playlist_id WHERE (p.user_id=$1 OR p.is_public)
                  AND (NOT $2 OR pt.added_at IS NOT NULL) ORDER BY pt.playlist_id,pt.position,pt.id",
             )
             .bind(user)

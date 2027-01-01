@@ -32,6 +32,7 @@ pub struct LibraryStats {
 #[derive(Clone, Copy)]
 struct CatalogTotals {
     measured_at: Instant,
+    revision: i64,
     tracks: i32,
     albums: i32,
     duration_seconds: i64,
@@ -78,11 +79,14 @@ pub async fn overview(
 }
 
 pub async fn stats(db: &PgPool, storage: &Storage, cache: &StatsCache, user: Uuid) -> AppResult<LibraryStats> {
-    let totals = catalog_totals(db, storage, cache).await?;
-    let favorite_count =
-        sqlx::query_scalar!(r#"SELECT count(*)::int AS "count!" FROM favorites WHERE user_id = $1"#, user)
-            .fetch_one(db)
-            .await?;
+    let (favorite_count, revision): (i32, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*)::int FROM favorites f JOIN readable_tracks t ON t.id=f.track_id WHERE f.user_id=$1),
+                last_value FROM catalog_revision",
+    )
+    .bind(user)
+    .fetch_one(db)
+    .await?;
+    let totals = catalog_totals(db, storage, cache, revision).await?;
     Ok(LibraryStats {
         track_count: totals.tracks,
         album_count: totals.albums,
@@ -93,10 +97,11 @@ pub async fn stats(db: &PgPool, storage: &Storage, cache: &StatsCache, user: Uui
     })
 }
 
-async fn catalog_totals(db: &PgPool, storage: &Storage, cache: &StatsCache) -> AppResult<CatalogTotals> {
+async fn catalog_totals(db: &PgPool, storage: &Storage, cache: &StatsCache, revision: i64) -> AppResult<CatalogTotals> {
     // Let concurrent requests share one refresh. Waiters hold no pool connections.
     let mut entry = cache.0.lock().await;
-    if let Some(cached) = entry.filter(|totals| totals.measured_at.elapsed() < STATS_TTL) {
+    if let Some(cached) = entry.filter(|totals| totals.revision == revision && totals.measured_at.elapsed() < STATS_TTL)
+    {
         return Ok(cached);
     }
 
@@ -105,13 +110,14 @@ async fn catalog_totals(db: &PgPool, storage: &Storage, cache: &StatsCache) -> A
                   (SELECT COUNT(*) FROM albums)::int AS "albums!",
                   COALESCE(SUM(duration_seconds), 0)::bigint AS "duration_seconds!",
                   COALESCE(SUM(file_size), 0)::bigint AS "total_bytes!"
-           FROM tracks"#
+           FROM readable_tracks"#
     )
     .fetch_one(db)
     .await?;
 
     let stats = CatalogTotals {
         measured_at: Instant::now(),
+        revision,
         tracks: row.tracks,
         albums: row.albums,
         duration_seconds: row.duration_seconds,

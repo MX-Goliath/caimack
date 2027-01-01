@@ -2,8 +2,10 @@
 
 mod artwork;
 pub(crate) mod maintenance;
+mod missing;
 #[cfg(all(test, feature = "integration-tests"))]
 mod retry_tests;
+mod watch;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -19,6 +21,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use maintenance::Scope;
+use missing::Missing;
 
 use crate::catalog::edit;
 use crate::error::Message;
@@ -162,8 +165,6 @@ enum Action {
     Added,
 }
 
-type Missing = (Option<Uuid>, Status, Option<DateTime<Utc>>);
-
 #[derive(Debug)]
 struct Known {
     size: i64,
@@ -245,7 +246,10 @@ impl LibraryScanner {
                 status
             })
             .unwrap_or_default();
-        status.configured = self.storage.library_root().await.is_some();
+        status.configured = self.storage.library_root().await.is_some()
+            || status.files > 0
+            || status.missing > 0
+            || sqlx::query_scalar("SELECT EXISTS(SELECT FROM tracks)").fetch_one(&self.db).await.unwrap_or(false);
         status
     }
 
@@ -256,6 +260,21 @@ impl LibraryScanner {
     pub fn spawn(self, interval: Option<Duration>, cancel: CancellationToken) -> tokio::task::JoinHandle<()> {
         tokio::spawn(async move {
             let mut next_scan = tokio::time::Instant::now() + STARTUP_DELAY;
+            let changed = Arc::new(Notify::new());
+            let _watcher = if interval.is_some() {
+                let storage = self.storage.clone();
+                let events = changed.clone();
+                match tokio::task::spawn_blocking(move || watch::start(&storage, events)).await {
+                    Ok(Ok(watcher)) => Some(watcher),
+                    error => {
+                        tracing::warn!(?error, "Music folder notifications unavailable; scheduled scans remain active");
+                        None
+                    }
+                }
+            } else {
+                None
+            };
+            let mut pending = None;
             let mut first = true;
             loop {
                 let trigger = tokio::select! {
@@ -264,15 +283,18 @@ impl LibraryScanner {
                         self.maintain(&cancel, Scope::Changes).await;
                         continue;
                     }
+                    () = changed.notified() => {
+                        pending = Some(tokio::time::Instant::now() + watch::QUIET);
+                        continue;
+                    }
+                    () = tokio::time::sleep_until(pending.unwrap_or(next_scan)), if pending.is_some() => ScanTrigger::Automatic,
                     () = self.wake.notified() => ScanTrigger::Manual,
                     () = tokio::time::sleep_until(next_scan), if first || interval.is_some() => ScanTrigger::Automatic,
                 };
+                pending = None;
                 first = false;
-                if let Some(root) = self.storage.library_root().await {
-                    self.scan(&root, &cancel, trigger).await;
-                } else if self.rename_files || self.export_metadata {
-                    self.maintain(&cancel, Scope::Full).await;
-                }
+                let root = self.storage.library_path();
+                self.scan(&root, &cancel, trigger).await;
                 next_scan = tokio::time::Instant::now() + interval.unwrap_or(STARTUP_DELAY);
             }
         })
@@ -349,9 +371,19 @@ impl LibraryScanner {
         .await?;
 
         let walk_root = root.to_path_buf();
-        let walked = tokio::task::spawn_blocking(move || walk(&walk_root)).await?;
+        let managed_root = self.storage.resolve(storage::MUSIC_DIRECTORY)?;
+        let (walked, managed) = tokio::task::spawn_blocking(move || {
+            // An absent mount behaves like an empty one. Other errors must
+            // still be reported and must not start a removal countdown.
+            let library = match walk_root.try_exists() {
+                Ok(false) => Walked::default(),
+                _ => walk(&walk_root),
+            };
+            (library, walk_folder(&managed_root, false))
+        })
+        .await?;
         self.update(|progress| {
-            progress.status.files = walked.files.len() as u64;
+            progress.status.files = (walked.files.len() + managed.files.len()) as u64;
             progress.status.unsupported = walked.unsupported;
         });
         for path in &walked.unusable {
@@ -362,25 +394,21 @@ impl LibraryScanner {
             self.failed(&path.to_string_lossy(), message("The file could not be read."));
         }
 
-        if walked.files.is_empty()
-            && sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM library_files WHERE track_id IS NOT NULL)")
-                .fetch_one(&self.db)
-                .await?
-        {
-            tracing::warn!("The music folder is empty: assuming it is not mounted and keeping every track");
+        let mut missing = self.find_missing(&walked, &managed, cancel).await?;
+        self.update(|progress| progress.status.checked += managed.files.len() as u64);
+        if walked.files.is_empty() && missing.values().any(|source| source.in_library()) {
             self.problem(String::new(), message("The music folder is empty. Is the drive connected?"));
-            return Ok(());
         }
 
-        // Match each page against the sorted walk. Keep only the action for
-        // present files and the missing records needed for move detection.
+        // Match each page against the sorted walk. A skipped duplicate must be
+        // verified again if its original has disappeared since the last scan.
         let mut actions: Vec<_> = (0..walked.files.len()).map(|_| Action::Added).collect();
-        let mut missing = HashMap::new();
-        let mut gone = HashMap::new();
+        let mut unlinked = Vec::new();
         let mut after = String::new();
         while !cancel.is_cancelled() {
             let rows = sqlx::query!(
-                r#"SELECT f.path, f.size_bytes, f.modified_at, f.content_hash, f.track_id, f.status, f.missing_since,
+                r#"SELECT f.path, f.size_bytes, f.modified_at, f.content_hash, f.track_id, f.status,
+                          CASE WHEN f.track_id IS NULL THEN f.missing_since ELSE t.missing_since END AS missing_since,
                           f.next_attempt_at,
                           CASE WHEN f.status = $1 THEN
                                    t.id IS NOT NULL AND t.id = f.track_id AND t.file_path = 'library/' || f.path
@@ -402,6 +430,11 @@ impl LibraryScanner {
             for row in rows {
                 let status = Status::from_db(row.status);
                 if let Ok(index) = walked.files.binary_search_by(|file| file.path.cmp(&row.path)) {
+                    if status == Status::Skipped
+                        && row.content_hash.as_ref().is_some_and(|hash| missing.contains_key(hash))
+                    {
+                        continue;
+                    }
                     let known = Known {
                         size: row.size_bytes,
                         modified: row.modified_at,
@@ -413,14 +446,8 @@ impl LibraryScanner {
                         consistent: row.consistent,
                     };
                     actions[index] = known.action(&walked.files[index], trigger);
-                } else if walked.could_inspect(&row.path) {
-                    if status == Status::Linked
-                        && row.consistent
-                        && let (Some(hash), Some(track)) = (row.content_hash, row.track_id)
-                    {
-                        gone.insert(hash, (row.path.clone(), track));
-                    }
-                    missing.insert(row.path, (row.track_id, status, row.missing_since));
+                } else if row.track_id.is_none() && !walked.files.is_empty() && walked.could_inspect(&row.path) {
+                    unlinked.push((row.path, status, row.missing_since));
                 }
             }
         }
@@ -450,46 +477,28 @@ impl LibraryScanner {
                     Self::remember(&self.db, file, content_hash.as_deref(), None, Status::Removed, None).await?;
                 }
                 Action::Changed { track } => self.changed(root, file, track).await?,
-                Action::Added => self.added(root, file, &mut gone, &mut missing).await?,
+                Action::Added => self.added(root, file, &mut missing).await?,
             }
         }
 
+        self.mark_missing(missing, &walked, &managed, cancel).await?;
         let now = Utc::now();
-        for (path, (track, status, missing_since)) in missing {
+        for (path, status, since) in unlinked {
             if cancel.is_cancelled() {
                 return Ok(());
             }
-            if track.is_none() && status != Status::Removed {
-                sqlx::query!("DELETE FROM library_files WHERE path = $1", path).execute(&self.db).await?;
-                continue;
-            }
-            match missing_since {
-                None => {
-                    sqlx::query!("UPDATE library_files SET missing_since = $2 WHERE path = $1", path, now)
-                        .execute(&self.db)
-                        .await?;
-                    if track.is_some() {
-                        self.update(|progress| progress.status.missing += 1);
-                    }
-                }
-                Some(since) if now - since >= MISSING_GRACE => {
-                    if let Some(track) = track {
-                        let still_here = sqlx::query_scalar!(
-                            r#"SELECT EXISTS (SELECT 1 FROM tracks WHERE id = $1 AND file_path = $2) AS "exists!""#,
-                            track,
-                            library_path(&path)
-                        )
-                        .fetch_one(&self.db)
-                        .await?;
-                        if still_here {
-                            edit::delete_tracks(&self.db, &self.storage, &[track]).await?;
-                        }
-                        self.update(|progress| progress.status.removed += 1);
-                    }
-                    sqlx::query!("DELETE FROM library_files WHERE path = $1", path).execute(&self.db).await?;
-                }
-                Some(_) if track.is_some() => self.update(|progress| progress.status.missing += 1),
-                Some(_) => {}
+            if status != Status::Removed || since.is_some_and(|at| now - at >= MISSING_GRACE) {
+                sqlx::query!("DELETE FROM library_files WHERE path = $1 AND track_id IS NULL", path)
+                    .execute(&self.db)
+                    .await?;
+            } else if since.is_none() {
+                sqlx::query!(
+                    "UPDATE library_files SET missing_since = $2 WHERE path = $1 AND track_id IS NULL",
+                    path,
+                    now
+                )
+                .execute(&self.db)
+                .await?;
             }
         }
         artwork::fill_missing(&self.db, &self.storage, root, cancel).await
@@ -502,15 +511,15 @@ impl LibraryScanner {
 
         // Lock only after reading the file. A concurrent delete or replacement wins.
         let mut tx = self.db.begin().await?;
-        let current: Option<(String, String)> = sqlx::query_as(
-            "SELECT content_hash, COALESCE(media_cache_hash, content_hash)
+        let current: Option<(String, String, bool)> = sqlx::query_as(
+            "SELECT content_hash, COALESCE(media_cache_hash, content_hash), missing_since IS NOT NULL
              FROM tracks WHERE id=$1 AND file_path=$2 FOR UPDATE",
         )
         .bind(track)
         .bind(library_path(&file.path))
         .fetch_optional(&mut *tx)
         .await?;
-        let Some((previous, cache)) = current else { return Ok(()) };
+        let Some((previous, cache, restored)) = current else { return Ok(()) };
         let (hash, metadata) = match inspected {
             Ok(result) => result,
             Err(reason) => {
@@ -526,7 +535,7 @@ impl LibraryScanner {
         // Roll back a rejected hash to a savepoint without releasing the lock on the original.
         let mut update = tx.begin().await?;
         let result = sqlx::query(
-            "UPDATE tracks SET content_hash=$2, file_size=$3, duration_seconds=$4, codec=$5,
+            "UPDATE tracks SET missing_since=NULL, content_hash=$2, file_size=$3, duration_seconds=$4, codec=$5,
                     bitrate_kbps=$6, sample_rate_hz=$7, bits_per_sample=$8, mime_type=$9,
                     media_cache_hash=CASE WHEN content_hash=$2 THEN media_cache_hash END
              WHERE id=$1 AND file_path=$10",
@@ -552,6 +561,8 @@ impl LibraryScanner {
                 if previous != hash {
                     self.uploads.hashes.forget(track);
                     self.storage.delete_transcodes(&cache).await;
+                }
+                if previous != hash || restored {
                     self.update(|progress| progress.status.updated += 1);
                 }
             }
@@ -572,13 +583,7 @@ impl LibraryScanner {
         Ok(())
     }
 
-    async fn added(
-        &self,
-        root: &Path,
-        file: &DiskFile,
-        gone: &mut HashMap<String, (String, Uuid)>,
-        missing: &mut HashMap<String, Missing>,
-    ) -> anyhow::Result<()> {
+    async fn added(&self, root: &Path, file: &DiskFile, missing: &mut Missing) -> anyhow::Result<()> {
         let Some(format) = formats::for_file_name(&file.path) else { return Ok(()) };
         let hash = match file.inspect(root.join(&file.path), |_| Ok(())).await {
             Ok((hash, ())) => hash,
@@ -588,25 +593,8 @@ impl LibraryScanner {
             }
         };
 
-        if let Some((old_path, track)) = gone.remove(&hash) {
-            let mut tx = self.db.begin().await?;
-            let moved = sqlx::query!(
-                "UPDATE tracks SET file_path = $2, original_file_name = $3 WHERE id = $1 AND file_path = $4",
-                track,
-                library_path(&file.path),
-                file_name(&file.path),
-                library_path(&old_path)
-            )
-            .execute(&mut *tx)
-            .await?;
-            if moved.rows_affected() == 1 {
-                sqlx::query!("DELETE FROM library_files WHERE path = $1", old_path).execute(&mut *tx).await?;
-                Self::remember(&mut *tx, file, Some(&hash), Some(track), Status::Linked, None).await?;
-                tx.commit().await?;
-                missing.remove(&old_path);
-                self.update(|progress| progress.status.moved += 1);
-                return Ok(());
-            }
+        if self.relink(missing, &hash, file, &library_path(&file.path)).await? {
+            return Ok(());
         }
 
         let stored =
@@ -625,15 +613,29 @@ impl LibraryScanner {
             }
             Err(AppError::Conflict(reason)) => {
                 // A previous scan may have committed the import and stopped before linking the file.
-                let imported: Option<Uuid> =
-                    sqlx::query_scalar("SELECT id FROM tracks WHERE file_path=$1 AND content_hash=$2")
-                        .bind(&stored.relative_path)
-                        .bind(&hash)
-                        .fetch_optional(&self.db)
-                        .await?;
-                if let Some(track) = imported {
-                    return Self::remember(&self.db, file, Some(&hash), Some(track), Status::Linked, None).await;
+                let mut tx = self.db.begin().await?;
+                let imported: Option<(Uuid, bool)> = sqlx::query_as(
+                    "SELECT id, missing_since IS NOT NULL FROM tracks WHERE file_path=$1 AND content_hash=$2 FOR UPDATE",
+                )
+                .bind(&stored.relative_path)
+                .bind(&hash)
+                .fetch_optional(&mut *tx)
+                .await?;
+                if let Some((track, restored)) = imported {
+                    if restored {
+                        sqlx::query("UPDATE tracks SET missing_since=NULL WHERE id=$1")
+                            .bind(track)
+                            .execute(&mut *tx)
+                            .await?;
+                    }
+                    Self::remember(&mut *tx, file, Some(&hash), Some(track), Status::Linked, None).await?;
+                    tx.commit().await?;
+                    if restored {
+                        self.update(|p| p.status.updated += 1);
+                    }
+                    return Ok(());
                 }
+                tx.rollback().await?;
                 self.update(|progress| progress.status.skipped += 1);
                 Self::remember(&self.db, file, Some(&hash), None, Status::Skipped, Some(&reason)).await
             }
@@ -729,9 +731,14 @@ fn file_name(path: &str) -> &str {
 }
 
 fn walk(root: &Path) -> Walked {
+    walk_folder(root, true)
+}
+
+fn walk_folder(root: &Path, follow_links: bool) -> Walked {
     let mut walked = Walked::default();
     let entries = walkdir::WalkDir::new(root)
-        .follow_links(true)
+        .follow_links(follow_links)
+        .follow_root_links(follow_links)
         .into_iter()
         .filter_entry(|entry| entry.depth() == 0 || !entry.file_name().to_string_lossy().starts_with('.'));
     for entry in entries {
@@ -742,6 +749,10 @@ fn walk(root: &Path) -> Walked {
                 continue;
             }
         };
+        if entry.file_type().is_symlink() {
+            walked.unreadable.insert(entry.path().strip_prefix(root).unwrap_or(Path::new("")).to_owned());
+            continue;
+        }
         if !entry.file_type().is_file() {
             continue;
         }

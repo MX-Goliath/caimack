@@ -80,7 +80,7 @@ pub async fn export(
         out.field("userId", &user).await?;
         out.array(
             "favoriteIds",
-            sqlx::query_scalar::<_, Uuid>("SELECT track_id FROM favorites WHERE user_id=$1 ORDER BY track_id")
+            sqlx::query_scalar::<_, Uuid>("SELECT track_id FROM favorites f JOIN readable_tracks t ON t.id=f.track_id WHERE user_id=$1 ORDER BY track_id")
                 .bind(user)
                 .fetch(&mut *tx),
         )
@@ -100,19 +100,19 @@ pub async fn export(
         let files = sqlx::query_as::<_, AudioFile>(
         "SELECT t.id, COALESCE(s.audio_hash,t.media_cache_hash,t.content_hash) AS audio_version, content_hash AS file_hash,
          file_size AS size, CASE WHEN lower(file_path) LIKE '%.flac' THEN 'flac' ELSE 'mp3' END AS extension
-         FROM tracks t LEFT JOIN sync_audio_payloads s ON s.track_id=t.id AND s.source_hash=t.content_hash ORDER BY t.id",
+         FROM readable_tracks t LEFT JOIN sync_audio_payloads s ON s.track_id=t.id AND s.source_hash=t.content_hash ORDER BY t.id",
     );
         out.array("files", files.fetch(&mut *tx)).await?;
         let genres = sqlx::query_scalar::<_, Json<Value>>(
             "SELECT jsonb_build_object('id',g.id,'name',g.name,'trackCount',count(t.id),'coverAlbumIds',
           COALESCE(jsonb_agg(DISTINCT t.album_id) FILTER (WHERE t.album_id IS NOT NULL),'[]'))
-         FROM genres g LEFT JOIN tracks t ON t.genre_id=g.id GROUP BY g.id ORDER BY g.name",
+         FROM genres g LEFT JOIN readable_tracks t ON t.genre_id=g.id GROUP BY g.id ORDER BY g.name",
         );
         out.array("genres", genres.fetch(&mut *tx)).await?;
         out.object("lyrics", lyrics::all(&mut tx).map_ok(|lyric| (lyric.track_id, lyric))).await?;
         let waveforms = sqlx::query_as::<_, Waveform>(
             "SELECT c.track_id, c.waveform AS peaks, c.version
-         FROM track_cues c JOIN tracks t ON t.id = c.track_id AND t.content_hash = c.source_hash
+         FROM track_cues c JOIN readable_tracks t ON t.id = c.track_id AND t.content_hash = c.source_hash
          WHERE c.version = $1 AND c.succeeded AND c.waveform IS NOT NULL",
         )
         .bind(media::cues::VERSION);
@@ -135,7 +135,7 @@ pub async fn export(
     out.playlist_members(&mut tx, user).await?;
 
     let recent = sqlx::query_scalar::<_, Uuid>(
-        "SELECT track_id FROM listening_history WHERE user_id=$1 GROUP BY track_id ORDER BY max(played_at) DESC LIMIT 1000"
+        "SELECT track_id FROM listening_history h JOIN readable_tracks t ON t.id=h.track_id WHERE user_id=$1 GROUP BY track_id ORDER BY max(played_at) DESC LIMIT 1000"
     ).bind(user);
     out.array("recent", recent.fetch(&mut *tx)).await?;
 
@@ -189,7 +189,7 @@ async fn vector_version(db: &mut sqlx::PgConnection) -> AppResult<String> {
     let mut rows = export_embeddings!(
         r#"SELECT e.track_id, e.model_id, e.strategy, e.dimension, e.source_hash,
                   e.analyzed_at, e.xmin::text AS "revision!"
-           FROM track_embeddings e JOIN tracks t ON t.id = e.track_id"#
+           FROM track_embeddings e JOIN readable_tracks t ON t.id = e.track_id"#
     )
     .fetch(db);
     let mut digest = Sha256::new();
@@ -235,7 +235,7 @@ pub async fn vectors(db: &PgPool, expected: Option<&str>) -> AppResult<VectorExp
     }
     let rows = export_embeddings!(
         "SELECT e.track_id, e.model_id, e.strategy, e.dimension, e.source_hash, e.vector
-         FROM track_embeddings e JOIN tracks t ON t.id = e.track_id"
+         FROM track_embeddings e JOIN readable_tracks t ON t.id = e.track_id"
     );
     out.array(
         "items",

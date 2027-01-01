@@ -74,9 +74,32 @@ pub(super) async fn assemble(
         .bind(&title_key)
         .execute(&mut *conn)
         .await?;
-    let duplicate = sqlx::query_scalar!("SELECT id FROM tracks WHERE content_hash = $1", stored.content_hash)
+    let duplicate = sqlx::query!("SELECT id, missing_since FROM tracks WHERE content_hash = $1", stored.content_hash)
         .fetch_optional(&mut *conn)
         .await?;
+
+    // A verified, byte-identical upload can restore a missing source. Keep
+    // the recording, edits and memberships, and never unlink the old path.
+    if let Some(track) = &duplicate
+        && track.missing_since.is_some()
+        && matches!(mode, UploadMode::Default)
+        && !crate::storage::Storage::is_library(&stored.relative_path)
+    {
+        let restored = sqlx::query(
+            "UPDATE tracks SET missing_since=NULL, file_path=$3, original_file_name=$4
+             WHERE id=$1 AND content_hash=$2 AND missing_since IS NOT NULL",
+        )
+        .bind(track.id)
+        .bind(&stored.content_hash)
+        .bind(&stored.relative_path)
+        .bind(&original_name)
+        .execute(&mut *conn)
+        .await?;
+        if restored.rows_affected() == 1 {
+            sqlx::query("DELETE FROM library_files WHERE track_id=$1").bind(track.id).execute(&mut *conn).await?;
+            return Ok(Saved { id: track.id, codec, replaced: None, album_without_cover: None });
+        }
+    }
 
     // Tags and duration can match unrelated recordings. Only an explicit replacement
     // may change the audio behind an existing track ID.
@@ -113,7 +136,7 @@ pub(super) async fn assemble(
                 return Err(AppError::conflict("The library copy changed. Look for an upgrade again."));
             };
             sqlx::query!(
-                "UPDATE tracks SET file_path = $2, original_file_name = $3, mime_type = $4, file_size = $5, content_hash = $6,
+                "UPDATE tracks SET missing_since = NULL, file_path = $2, original_file_name = $3, mime_type = $4, file_size = $5, content_hash = $6,
                                duration_seconds = $7, codec = $8, bitrate_kbps = $9, sample_rate_hz = $10, bits_per_sample = $11, media_cache_hash = NULL
              WHERE id = $1",
                 lossy.id,

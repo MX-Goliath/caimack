@@ -180,3 +180,235 @@ async fn skipped_copy_is_reconsidered_when_its_duplicate_is_gone(db: PgPool) -> 
     fs::remove_dir_all(root)?;
     Ok(())
 }
+
+#[sqlx::test(migrations = "../../../db/migrations")]
+async fn missing_track_leaves_playable_lists_and_returns_with_its_history(db: PgPool) -> anyhow::Result<()> {
+    use crate::catalog::overview;
+    use crate::library::{favorites, history, playlists};
+
+    let (scanner, root, library) = setup(&db)?;
+    let cancel = CancellationToken::new();
+    let user = Uuid::now_v7();
+    sqlx::query("INSERT INTO users(id,username,password_hash,created_at) VALUES ($1,'listener','unused',now())")
+        .bind(user)
+        .execute(&db)
+        .await?;
+    let path = library.join("song.flac");
+    let audio = tone(&path, 440, "One")?;
+    scanner.run(&library, &cancel, ScanTrigger::Automatic).await?;
+    let id: Uuid = sqlx::query_scalar("SELECT id FROM tracks").fetch_one(&db).await?;
+    favorites::add(&db, user, id).await?;
+    history::record(&db, user, history::RecordPlayRequest { track_id: id, playback_position: 7, listened_seconds: 8 })
+        .await?;
+    let playlist = playlists::create_with_tracks(
+        &db,
+        user,
+        playlists::PlaylistRequest { name: "Songs".into(), description: None, is_public: false },
+        &[id],
+    )
+    .await?;
+    let cache = overview::StatsCache::default();
+    let revision = || async { crate::sync::status(&mut *db.acquire().await?, user, None).await };
+    let before = revision().await?;
+    let stats = || overview::stats(&db, &scanner.storage, &cache, user);
+    assert_eq!(stats().await?.track_count, 1);
+
+    // Even the last song must disappear from the playable catalog.
+    fs::remove_file(&path)?;
+    scanner.run(&library, &cancel, ScanTrigger::Automatic).await?;
+    assert_eq!(scanner.status(Lang::En).await.missing, 1);
+    let absent = revision().await?;
+    assert_ne!(before.catalog_revision, absent.catalog_revision);
+    assert!(matches!(tracks::get(&db, user, id).await, Err(AppError::NotFound(_))));
+    assert_eq!(favorites::list(&db, user, Default::default()).await?.total, 0);
+    assert_eq!(history::recent(&db, user, Default::default()).await?.total, 0);
+    assert_eq!(playlists::own(&db, user).await?[0].track_count, 0);
+    assert!(playlists::detail(&db, user, playlist.id).await?.tracks.is_empty());
+    assert_eq!(stats().await?.track_count, 0);
+    assert_eq!(stats().await?.favorite_count, 0);
+    let manifest = crate::sync::snapshot(&db, &scanner.storage, user).await?.finish().await?;
+    let doc: serde_json::Value = serde_json::from_reader(manifest.file.into_std().await)?;
+    for key in ["tracks", "files", "recent"] {
+        assert_eq!(doc[key], serde_json::json!([]), "{key}");
+    }
+    assert_eq!(doc["playlistTracks"], serde_json::json!({}));
+    scanner.run(&library, &cancel, ScanTrigger::Automatic).await?;
+    assert_eq!(absent.catalog_revision, revision().await?.catalog_revision);
+
+    fs::write(&path, audio)?;
+    scanner.run(&library, &cancel, ScanTrigger::Automatic).await?;
+    assert_ne!(absent.catalog_revision, revision().await?.catalog_revision);
+    assert_eq!(stats().await?.track_count, 1);
+    assert!(tracks::get(&db, user, id).await?.is_favorite);
+    assert_eq!(history::recent(&db, user, Default::default()).await?.items[0].id, id);
+    assert_eq!(playlists::detail(&db, user, playlist.id).await?.tracks[0].id, id);
+    streaming::open_track(&db, &scanner.storage, id).await?;
+    fs::remove_dir_all(root)?;
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../../../db/migrations")]
+async fn removed_original_promotes_a_previously_skipped_copy_across_roots(db: PgPool) -> anyhow::Result<()> {
+    let (scanner, root, library) = setup(&db)?;
+    let cancel = CancellationToken::new();
+    let copy = library.join("copy.flac");
+    let bytes = tone(&copy, 440, "One")?;
+    let uploaded = scanner.uploads.upload(Uuid::nil(), "upload.flac", None, &bytes[..], Lang::En).await;
+    let id = uploaded.uploaded[0].id;
+    let path = || async {
+        sqlx::query_scalar::<_, String>("SELECT file_path FROM tracks WHERE id=$1").bind(id).fetch_one(&db).await
+    };
+    let managed = scanner.storage.resolve(&path().await?)?;
+    scanner.run(&library, &cancel, ScanTrigger::Automatic).await?;
+    assert_eq!(scanner.status(Lang::En).await.skipped, 1);
+    assert!(managed.is_file());
+    fs::remove_file(managed)?;
+    scanner.run(&library, &cancel, ScanTrigger::Automatic).await?;
+    assert_eq!(path().await?, "library/copy.flac");
+    let other = library.join("other.flac");
+    fs::copy(&copy, &other)?;
+    scanner.run(&library, &cancel, ScanTrigger::Automatic).await?;
+    fs::remove_file(&copy)?;
+    scanner.run(&library, &cancel, ScanTrigger::Automatic).await?;
+    assert_eq!(path().await?, "library/other.flac");
+    fs::rename(&other, root.join("music/other.flac"))?;
+    scanner.run(&library, &cancel, ScanTrigger::Manual).await?;
+    assert_eq!(path().await?, "music/other.flac");
+    assert_eq!(sqlx::query_scalar::<_, i64>("SELECT count(*) FROM library_files").fetch_one(&db).await?, 0);
+    streaming::open_track(&db, &scanner.storage, id).await?;
+    fs::remove_dir_all(root)?;
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../../../db/migrations")]
+async fn uploads_reconcile_without_an_external_folder_and_only_recover_identical_audio(
+    db: PgPool,
+) -> anyhow::Result<()> {
+    let (scanner, root, library) = setup(&db)?;
+    fs::remove_dir(&library)?;
+    let cancel = CancellationToken::new();
+    let bytes = tone(&root.join("upload.flac"), 440, "One")?;
+    let uploaded = scanner.uploads.upload(Uuid::nil(), "upload.flac", None, &bytes[..], Lang::En).await;
+    let id = uploaded.uploaded[0].id;
+    let path: String = sqlx::query_scalar("SELECT file_path FROM tracks").fetch_one(&db).await?;
+    let renamed = root.join("music/renamed.flac");
+    fs::rename(scanner.storage.resolve(&path)?, &renamed)?;
+    scanner.run(&library, &cancel, ScanTrigger::Automatic).await?;
+    streaming::open_track(&db, &scanner.storage, id).await?;
+
+    fs::remove_file(&renamed)?;
+    scanner.run(&library, &cancel, ScanTrigger::Automatic).await?;
+    assert!(matches!(tracks::get(&db, Uuid::nil(), id).await, Err(AppError::NotFound(_))));
+    fs::write(&renamed, vec![0; bytes.len()])?;
+    scanner.run(&library, &cancel, ScanTrigger::Manual).await?;
+    assert!(matches!(tracks::get(&db, Uuid::nil(), id).await, Err(AppError::NotFound(_))));
+    fs::write(&renamed, &bytes)?;
+    scanner.run(&library, &cancel, ScanTrigger::Automatic).await?;
+    streaming::open_track(&db, &scanner.storage, id).await?;
+    fs::remove_dir_all(root)?;
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../../../db/migrations")]
+async fn empty_mount_never_purges_tracks_and_expiry_rechecks_the_source(db: PgPool) -> anyhow::Result<()> {
+    let (scanner, root, library) = setup(&db)?;
+    let cancel = CancellationToken::new();
+    let path = library.join("old.flac");
+    let bytes = tone(&path, 440, "One")?;
+    scanner.run(&library, &cancel, ScanTrigger::Automatic).await?;
+    fs::remove_file(&path)?;
+    scanner.run(&library, &cancel, ScanTrigger::Automatic).await?;
+    let id: Uuid = sqlx::query_scalar("UPDATE tracks SET missing_since=now()-interval '31 days' RETURNING id")
+        .fetch_one(&db)
+        .await?;
+    let retained = || async {
+        sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT FROM tracks WHERE id=$1)").bind(id).fetch_one(&db).await
+    };
+    scanner.run(&library, &cancel, ScanTrigger::Manual).await?;
+    assert!(retained().await?);
+    tone(&library.join("new.flac"), 880, "Two")?;
+    let walked = walk(&library);
+    let managed = walk(&root.join("music"));
+    let missing = scanner.find_missing(&walked, &managed, &cancel).await?;
+    fs::write(&path, &bytes)?;
+    scanner.mark_missing(missing, &walked, &managed, &cancel).await?;
+    assert!(retained().await?);
+    assert_eq!(fs::read(&path)?, bytes);
+    fs::remove_file(&path)?;
+    scanner.run(&library, &cancel, ScanTrigger::Automatic).await?;
+    assert!(!retained().await?);
+    assert_eq!(scanner.status(Lang::En).await.removed, 1);
+    fs::remove_dir_all(root)?;
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+#[sqlx::test(migrations = "../../../db/migrations")]
+async fn filesystem_events_refresh_without_waiting_for_the_interval(db: PgPool) -> anyhow::Result<()> {
+    let (scanner, root, library) = setup(&db)?;
+    let path = library.join("one.flac");
+    tone(&path, 440, "One")?;
+    let cancel = CancellationToken::new();
+    let worker = scanner.clone().spawn(Some(Duration::from_secs(3600)), cancel.clone());
+    let wait = |expected: &'static str| {
+        let db = db.clone();
+        async move {
+            tokio::time::timeout(Duration::from_secs(12), async {
+                loop {
+                    let path: Option<String> =
+                        sqlx::query_scalar("SELECT file_path FROM readable_tracks").fetch_optional(&db).await?;
+                    if path.as_deref().unwrap_or_default() == expected {
+                        return Ok::<_, sqlx::Error>(());
+                    }
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+            })
+            .await??;
+            Ok::<_, anyhow::Error>(())
+        }
+    };
+    scanner.request();
+    wait("library/one.flac").await?;
+    let moved = root.join("music/two.flac");
+    fs::rename(&path, &moved)?;
+    wait("music/two.flac").await?;
+    fs::remove_file(moved)?;
+    wait("").await?;
+    cancel.cancel();
+    worker.await?;
+    fs::remove_dir_all(root)?;
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../../../db/migrations")]
+async fn an_identical_reupload_recovers_a_missing_track_instead_of_reporting_a_duplicate(
+    db: PgPool,
+) -> anyhow::Result<()> {
+    use crate::upload::{ImportDecision, ProbeFile, probe};
+
+    let (scanner, root, library) = setup(&db)?;
+    let path = library.join("song.flac");
+    let bytes = tone(&path, 440, "One")?;
+    let cancel = CancellationToken::new();
+    scanner.run(&library, &cancel, ScanTrigger::Automatic).await?;
+    let (id, hash): (Uuid, String) = sqlx::query_as("SELECT id, content_hash FROM tracks").fetch_one(&db).await?;
+    fs::remove_file(path)?;
+    scanner.run(&library, &cancel, ScanTrigger::Automatic).await?;
+
+    let file = ProbeFile {
+        file_name: "song.flac".into(),
+        content_hash: Some(hash),
+        title: Some("Song".into()),
+        artist: Some("Band".into()),
+        duration_seconds: Some(8),
+    };
+    let user = Uuid::nil();
+    assert_eq!(probe(&db, user, vec![file]).await?.files[0].verdict, ImportDecision::New);
+    let result = scanner.uploads.upload(user, "song.flac", None, &bytes[..], Lang::En).await;
+    assert_eq!(result.uploaded[0].id, id);
+    scanner.run(&library, &cancel, ScanTrigger::Automatic).await?;
+    assert_eq!(sqlx::query_scalar::<_, i64>("SELECT count(*) FROM library_files").fetch_one(&db).await?, 0);
+    streaming::open_track(&db, &scanner.storage, id).await?;
+    fs::remove_dir_all(root)?;
+    Ok(())
+}

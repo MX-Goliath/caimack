@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT t.id AS \"id!\", t.duration_seconds AS \"duration_seconds!\", t.title AS \"title!\",\n                  ar.name AS \"artist_name!\", f.fingerprint AS \"fingerprint?\"\n           FROM tracks t\n           JOIN artists ar ON ar.id = t.artist_id\n           LEFT JOIN track_fingerprints f ON f.track_id = t.id",
+  "query": "SELECT t.id AS \"id!\", t.duration_seconds AS \"duration_seconds!\", t.title AS \"title!\",\n                  ar.name AS \"artist_name!\", f.fingerprint AS \"fingerprint?\"\n           FROM readable_tracks t\n           JOIN artists ar ON ar.id = t.artist_id\n           LEFT JOIN track_fingerprints f ON f.track_id = t.id",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "tracks",
+            "table": "readable_tracks",
             "name": "id"
           }
         }
@@ -20,7 +20,7 @@
         "type_info": "Int4",
         "origin": {
           "Table": {
-            "table": "tracks",
+            "table": "readable_tracks",
             "name": "duration_seconds"
           }
         }
@@ -31,7 +31,7 @@
         "type_info": "Varchar",
         "origin": {
           "Table": {
-            "table": "tracks",
+            "table": "readable_tracks",
             "name": "title"
           }
         }
@@ -66,9 +66,9 @@
       true,
       true,
       true,
-      true,
-      false
+      false,
+      true
     ]
   },
-  "hash": "93da3b260af8b327b19b7dd8f222d71161977b2778a6731d5e0bd6d54805572d"
+  "hash": "a488df3fca33581a0259289ba8b888dd437b2a4e803baf427224ecce67e76679"
 }

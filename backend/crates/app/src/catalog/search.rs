@@ -166,14 +166,14 @@ pub async fn popular(db: &PgPool, user: Uuid) -> AppResult<PopularSearch> {
     let (track_ids, album_ids, artist_ids) = sqlx::query_as::<_, (Vec<Uuid>, Vec<Uuid>, Vec<Uuid>)>(
         "WITH track_plays AS (SELECT track_id, count(*) AS plays FROM listening_history GROUP BY track_id),
               album_plays AS (
-                  SELECT t.album_id, sum(p.plays) AS plays FROM track_plays p JOIN tracks t ON t.id = p.track_id
+                  SELECT t.album_id, sum(p.plays) AS plays FROM track_plays p JOIN readable_tracks t ON t.id = p.track_id
                   WHERE t.album_id IS NOT NULL GROUP BY t.album_id
               ), artist_plays AS (
                   SELECT COALESCE(ta.artist_id, t.artist_id) AS artist_id, sum(p.plays) AS plays
-                  FROM track_plays p JOIN tracks t ON t.id = p.track_id
+                  FROM track_plays p JOIN readable_tracks t ON t.id = p.track_id
                   LEFT JOIN track_artists ta ON ta.track_id = t.id GROUP BY COALESCE(ta.artist_id, t.artist_id)
               )
-         SELECT ARRAY(SELECT t.id FROM tracks t LEFT JOIN track_plays p ON p.track_id = t.id
+         SELECT ARRAY(SELECT t.id FROM readable_tracks t LEFT JOIN track_plays p ON p.track_id = t.id
                       ORDER BY p.plays DESC NULLS LAST, t.title, t.id LIMIT $1),
                 ARRAY(SELECT a.id FROM albums a LEFT JOIN album_plays p ON p.album_id = a.id
                       ORDER BY p.plays DESC NULLS LAST, a.title, a.id LIMIT $1),
@@ -233,7 +233,8 @@ pub async fn search(db: &PgPool, user: Uuid, query: Option<&str>, limit: i64) ->
     // Broad matches can include every song. Rank IDs before hydrating the
     // selected tracks, their credits, cues, lyrics and per-user favourites.
     let mut track_query = tracks::select(user);
-    track_query.push(" JOIN unnest(ARRAY(SELECT t.id FROM tracks t LEFT JOIN track_stats s ON s.track_id = t.id");
+    track_query
+        .push(" JOIN unnest(ARRAY(SELECT t.id FROM readable_tracks t LEFT JOIN track_stats s ON s.track_id = t.id");
     let mut track_query = query(Track, track_query);
     track_query.push(")) WITH ORDINALITY AS hits(id, pos) ON t.id = hits.id ORDER BY hits.pos");
     let tracks = tracks::fetch(db, track_query).await?;
@@ -378,12 +379,13 @@ impl SearchResultKind {
             ),
             Self::Album => (
                 "a.normalized_title",
-                ", (SELECT COALESCE(SUM(st.play_count), 0) FROM tracks rt
+                ", (SELECT COALESCE(SUM(st.play_count), 0) FROM readable_tracks rt
                 LEFT JOIN track_stats st ON st.track_id = rt.id WHERE rt.album_id = a.id) DESC, a.title, a.id",
             ),
-            Self::Genre => {
-                ("g.normalized_name", ", (SELECT count(*) FROM tracks gt WHERE gt.genre_id = g.id) DESC, g.name, g.id")
-            }
+            Self::Genre => (
+                "g.normalized_name",
+                ", (SELECT count(*) FROM readable_tracks gt WHERE gt.genre_id = g.id) DESC, g.name, g.id",
+            ),
             Self::Track => {
                 query
                     .push("catalog_title_rank(t.normalized_title, t.search_title, ")

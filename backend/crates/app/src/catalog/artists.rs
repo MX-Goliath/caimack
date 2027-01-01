@@ -15,7 +15,7 @@ pub const MAX_TOP_TRACKS: i64 = 50;
 pub(crate) const ARTIST_SELECT: &str = "
     SELECT a.id, a.name,
            (SELECT count(*)::int FROM albums aa WHERE aa.artist_id = a.id) AS album_count,
-           (SELECT count(*)::int FROM track_artists ta WHERE ta.artist_id = a.id) AS track_count,
+           (SELECT count(*)::int FROM track_artists ta JOIN readable_tracks t ON t.id=ta.track_id WHERE ta.artist_id = a.id) AS track_count,
            a.image_path IS NOT NULL AS has_image
     FROM artists a";
 
@@ -108,7 +108,7 @@ pub async fn detail(db: &PgPool, user: Uuid, id: Uuid, track_page: PageRequest) 
 
     let mut query = albums::select();
     query.push(" WHERE a.artist_id = ").push_bind(id);
-    query.push(" OR EXISTS (SELECT 1 FROM tracks xt JOIN track_artists xta ON xta.track_id = xt.id WHERE xt.album_id = a.id AND xta.artist_id = ");
+    query.push(" OR EXISTS (SELECT 1 FROM readable_tracks xt JOIN track_artists xta ON xta.track_id = xt.id WHERE xt.album_id = a.id AND xta.artist_id = ");
     query.push_bind(id).push(")");
     query.push(" ORDER BY a.year IS NULL, a.year DESC, a.title");
     let albums = albums::fetch(db, query).await?;
@@ -116,7 +116,7 @@ pub async fn detail(db: &PgPool, user: Uuid, id: Uuid, track_page: PageRequest) 
     let tracks = tracks::page(db, user, |query| credited(query, id), push_track_order, track_page).await?;
 
     let genres = sqlx::query_scalar::<_, String>(
-        "SELECT g.name FROM tracks t JOIN genres g ON g.id = t.genre_id
+        "SELECT g.name FROM readable_tracks t JOIN genres g ON g.id = t.genre_id
          WHERE t.artist_id = $1 AND btrim(g.name) <> ''
          GROUP BY g.name ORDER BY count(*) DESC, g.name",
     )

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT COUNT(*)::int AS \"tracks!\",\n                  (SELECT COUNT(*) FROM albums)::int AS \"albums!\",\n                  COALESCE(SUM(duration_seconds), 0)::bigint AS \"duration_seconds!\",\n                  COALESCE(SUM(file_size), 0)::bigint AS \"total_bytes!\"\n           FROM tracks",
+  "query": "SELECT COUNT(*)::int AS \"tracks!\",\n                  (SELECT COUNT(*) FROM albums)::int AS \"albums!\",\n                  COALESCE(SUM(duration_seconds), 0)::bigint AS \"duration_seconds!\",\n                  COALESCE(SUM(file_size), 0)::bigint AS \"total_bytes!\"\n           FROM readable_tracks",
   "describe": {
     "columns": [
       {
@@ -38,5 +38,5 @@
       null
     ]
   },
-  "hash": "0b4aec18edd0149ea4878e102a45135cb601f6f8735dc2e0a6ef25766c8dfb9a"
+  "hash": "baab34e89e722018a4f11e78d08564bbd8774f01a179e74f4ddb6e866ea5ce79"
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT e.track_id, e.vector, t.artist_id, t.album_id, t.genre_id, t.duration_seconds, t.year,\n                  t.created_at, t.content_hash, t.title, ar.name AS artist_name,\n                  COALESCE(s.popularity_score, 0) AS \"popularity!\",\n                  c.tempo_bpm AS \"tempo_bpm?\", c.musical_key AS \"musical_key?\", c.loudness_lufs AS \"loudness_lufs?\",\n                  ARRAY(SELECT ta.artist_id FROM track_artists ta WHERE ta.track_id = t.id ORDER BY ta.position) AS \"credits!\"\n           FROM track_embeddings e\n           JOIN tracks t ON t.id = e.track_id\n           JOIN artists ar ON ar.id = t.artist_id\n           LEFT JOIN track_stats s ON s.track_id = t.id\n           LEFT JOIN track_cues c ON c.track_id = t.id AND c.source_hash = t.content_hash AND c.version = $4 AND c.succeeded WHERE e.succeeded AND e.model_id = $1 AND e.strategy = $2 AND e.dimension = $3\n                          AND e.source_hash = t.content_hash ORDER BY e.track_id",
+  "query": "SELECT e.track_id, e.vector, t.artist_id AS \"artist_id!\", t.album_id, t.genre_id, t.duration_seconds AS \"duration_seconds!\", t.year,\n                  t.created_at AS \"created_at!\", t.content_hash AS \"content_hash!\", t.title AS \"title!\", ar.name AS artist_name,\n                  COALESCE(s.popularity_score, 0) AS \"popularity!\",\n                  c.tempo_bpm AS \"tempo_bpm?\", c.musical_key AS \"musical_key?\", c.loudness_lufs AS \"loudness_lufs?\",\n                  ARRAY(SELECT ta.artist_id FROM track_artists ta WHERE ta.track_id = t.id ORDER BY ta.position) AS \"credits!\"\n           FROM track_embeddings e\n           JOIN readable_tracks t ON t.id = e.track_id\n           JOIN artists ar ON ar.id = t.artist_id\n           LEFT JOIN track_stats s ON s.track_id = t.id\n           LEFT JOIN track_cues c ON c.track_id = t.id AND c.source_hash = t.content_hash AND c.version = $4 AND c.succeeded WHERE e.succeeded AND e.model_id = $1 AND e.strategy = $2 AND e.dimension = $3\n                          AND e.source_hash = t.content_hash ORDER BY e.track_id",
   "describe": {
     "columns": [
       {
@@ -27,11 +27,11 @@
       },
       {
         "ordinal": 2,
-        "name": "artist_id",
+        "name": "artist_id!",
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "tracks",
+            "table": "readable_tracks",
             "name": "artist_id"
           }
         }
@@ -42,7 +42,7 @@
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "tracks",
+            "table": "readable_tracks",
             "name": "album_id"
           }
         }
@@ -53,18 +53,18 @@
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "tracks",
+            "table": "readable_tracks",
             "name": "genre_id"
           }
         }
       },
       {
         "ordinal": 5,
-        "name": "duration_seconds",
+        "name": "duration_seconds!",
         "type_info": "Int4",
         "origin": {
           "Table": {
-            "table": "tracks",
+            "table": "readable_tracks",
             "name": "duration_seconds"
           }
         }
@@ -75,40 +75,40 @@
         "type_info": "Int4",
         "origin": {
           "Table": {
-            "table": "tracks",
+            "table": "readable_tracks",
             "name": "year"
           }
         }
       },
       {
         "ordinal": 7,
-        "name": "created_at",
+        "name": "created_at!",
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
-            "table": "tracks",
+            "table": "readable_tracks",
             "name": "created_at"
           }
         }
       },
       {
         "ordinal": 8,
-        "name": "content_hash",
+        "name": "content_hash!",
         "type_info": "Varchar",
         "origin": {
           "Table": {
-            "table": "tracks",
+            "table": "readable_tracks",
             "name": "content_hash"
           }
         }
       },
       {
         "ordinal": 9,
-        "name": "title",
+        "name": "title!",
         "type_info": "Varchar",
         "origin": {
           "Table": {
-            "table": "tracks",
+            "table": "readable_tracks",
             "name": "title"
           }
         }
@@ -181,14 +181,14 @@
     "nullable": [
       false,
       false,
-      false,
       true,
       true,
-      false,
       true,
-      false,
-      false,
-      false,
+      true,
+      true,
+      true,
+      true,
+      true,
       false,
       null,
       true,
@@ -197,5 +197,5 @@
       null
     ]
   },
-  "hash": "743697d40e36ddd2c491527f571d220e794d9de9a947bafe8b9afa835d26f3f6"
+  "hash": "7416619955eb1a3ac74d1f9af44e36199cc87548fea839e5b97bed0a7e3f8a1d"
 }

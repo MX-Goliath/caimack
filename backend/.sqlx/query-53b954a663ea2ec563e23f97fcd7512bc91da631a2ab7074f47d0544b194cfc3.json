@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT count(DISTINCT track_id) AS \"count!\" FROM listening_history WHERE user_id = $1",
+  "query": "SELECT count(DISTINCT track_id) AS \"count!\" FROM listening_history h JOIN readable_tracks t ON t.id=h.track_id WHERE user_id = $1",
   "describe": {
     "columns": [
       {
@@ -19,5 +19,5 @@
       null
     ]
   },
-  "hash": "9f48b14175fed46203400f9a13d605675f4826a8cccd2f432588e33e4f73eba3"
+  "hash": "53b954a663ea2ec563e23f97fcd7512bc91da631a2ab7074f47d0544b194cfc3"
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE library_files SET missing_since = $2 WHERE path = $1",
+  "query": "UPDATE library_files SET missing_since = $2 WHERE path = $1 AND track_id IS NULL",
   "describe": {
     "columns": [],
     "parameters": {
@@ -11,5 +11,5 @@
     },
     "nullable": []
   },
-  "hash": "5c22e06c56073360fb48412c4e100b84a831b4bc17f172d3796969904231e034"
+  "hash": "9827c40ab2151186626f9dfd5c04b85a81b5e3f060fec5e819eb378e36e1bc64"
 }

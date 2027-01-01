@@ -93,11 +93,10 @@ Plain `docker compose` without `-f` or `COMPOSE_FILE` uses the base file alone.
 
 ### Library scans
 
-Caimack scans the music folder every hour by default. Set
-`LIBRARY_SCAN_INTERVAL_MINUTES=0` to turn off the recurring scan and use
-**Upload** to start a scan manually. A missing file is retained in the
-catalog for 30 days. Moving the same file preserves its track, likes, and
-listening history.
+Caimack watches for file changes and scans every hour by default.
+Set `LIBRARY_SCAN_INTERVAL_MINUTES=0` to keep only startup and manual
+scans from **Upload**. The scanner [hides missing tracks](library-files.md#moving-and-removing-files)
+and keeps their data for recovery for 30 days.
 
 ## Server console
 

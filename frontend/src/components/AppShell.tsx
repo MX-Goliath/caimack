@@ -11,6 +11,7 @@ import { useContentScroll } from "@/lib/scroll";
 import { isTypingTarget } from "@/lib/shortcuts";
 import { signConsole } from "@/lib/signature";
 import { watchNewYearTheme, watchSystemTheme } from "@/lib/theme";
+import { useCatalogRefresh } from "@/lib/useCatalogRefresh";
 import { useRecommendations } from "@/lib/useRecommendations";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -36,6 +37,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   useLibraryDensity();
   const recommendations = useRecommendations();
   const { user, loading } = useAuth();
+  useCatalogRefresh(loading ? undefined : user?.id);
   const t = useT();
   const pathname = usePathname();
   const content = useContentScroll(loading || !user ? null : pathname);

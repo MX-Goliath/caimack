@@ -31,13 +31,16 @@ export function LibraryFolder() {
       (status.renamed ?? 0) +
       (status.exported ?? 0) +
       status.updated +
+      status.missing +
       status.removed
     : 0;
-  const lastChanges = useRef(changes);
+  const started = status?.startedAt;
+  const last = useRef({ changes, started });
   useEffect(() => {
-    if (changes > lastChanges.current) invalidate("library");
-    lastChanges.current = changes;
-  }, [changes, invalidate]);
+    if (changes && (started !== last.current.started || changes > last.current.changes))
+      invalidate("library", "playlists", "favorites", "history");
+    last.current = { changes, started };
+  }, [changes, started, invalidate]);
 
   if (!status?.configured) return null;
 

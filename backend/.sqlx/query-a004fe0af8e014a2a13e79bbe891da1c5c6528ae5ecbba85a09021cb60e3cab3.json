@@ -1,26 +1,26 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT t.id, t.title, ar.name AS artist, t.album_id, al.cover_path IS NOT NULL AS \"has_cover!\", g.name AS \"genre?\"\n               FROM tracks t JOIN artists ar ON ar.id = t.artist_id\n               LEFT JOIN albums al ON al.id = t.album_id LEFT JOIN genres g ON g.id = t.genre_id",
+  "query": "SELECT t.id AS \"id!\", t.title AS \"title!\", ar.name AS artist, t.album_id, al.cover_path IS NOT NULL AS \"has_cover!\", g.name AS \"genre?\"\n               FROM readable_tracks t JOIN artists ar ON ar.id = t.artist_id\n               LEFT JOIN albums al ON al.id = t.album_id LEFT JOIN genres g ON g.id = t.genre_id",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id",
+        "name": "id!",
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "tracks",
+            "table": "readable_tracks",
             "name": "id"
           }
         }
       },
       {
         "ordinal": 1,
-        "name": "title",
+        "name": "title!",
         "type_info": "Varchar",
         "origin": {
           "Table": {
-            "table": "tracks",
+            "table": "readable_tracks",
             "name": "title"
           }
         }
@@ -42,7 +42,7 @@
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "tracks",
+            "table": "readable_tracks",
             "name": "album_id"
           }
         }
@@ -69,13 +69,13 @@
       "Left": []
     },
     "nullable": [
-      false,
-      false,
+      true,
+      true,
       false,
       true,
       null,
-      false
+      true
     ]
   },
-  "hash": "26b16ee630db73217e4208c9586da39a0e8205cd844adbe004cf1a58d9b56f9f"
+  "hash": "a004fe0af8e014a2a13e79bbe891da1c5c6528ae5ecbba85a09021cb60e3cab3"
 }

@@ -35,6 +35,7 @@ it("never serves saved playback and background job statuses", () => {
   for (const path of [
     "/api/playback/connect/events",
     "/api/library/scan",
+    "/api/sync/status",
     "/api/music/imports",
     "/api/audiobooks",
     "/api/audiobooks/book/chapters/chapter/stream",

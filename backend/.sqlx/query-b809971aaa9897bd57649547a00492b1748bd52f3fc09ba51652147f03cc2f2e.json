@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT t.id, t.normalized_title, t.duration_seconds,\n                  ARRAY(SELECT a.normalized_name FROM track_artists ta JOIN artists a ON a.id = ta.artist_id\n                        WHERE ta.track_id = t.id) AS \"artist_keys!\"\n           FROM tracks t WHERE t.normalized_title = ANY($1) ORDER BY t.id",
+  "query": "SELECT t.id, t.normalized_title, t.duration_seconds,\n                  ARRAY(SELECT a.normalized_name FROM track_artists ta JOIN artists a ON a.id = ta.artist_id\n                        WHERE ta.track_id = t.id) AS \"artist_keys!\"\n           FROM tracks t WHERE t.missing_since IS NULL AND t.normalized_title = ANY($1) ORDER BY t.id",
   "describe": {
     "columns": [
       {
@@ -55,5 +55,5 @@
       null
     ]
   },
-  "hash": "bd00d6f7c66d28bdf0d6fffafe19b0f7a1e40ddb028197fd17b5120786c45430"
+  "hash": "b809971aaa9897bd57649547a00492b1748bd52f3fc09ba51652147f03cc2f2e"
 }

@@ -351,7 +351,7 @@ export const queries = {
     queryOptions({
       queryKey: ["libraryScan"],
       queryFn: () => api.libraryScan(),
-      refetchInterval: (query) => (query.state.data?.running ? 2000 : false),
+      refetchInterval: (query) => (query.state.data?.running ? 2000 : 15_000),
     }),
 
   publicPlaylists: () =>

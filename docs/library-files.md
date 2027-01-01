@@ -19,6 +19,24 @@ If the move fails, check the server log for the original path. To recover
 the recording as a separate track, upload the saved file again. Backups
 use disk space until an administrator removes them.
 
+## Moving and removing files
+
+The server watches both the mounted folder and managed uploads. It scans
+after two quiet seconds. If the filesystem does not deliver notifications,
+the scheduled scan or a manual scan from **Upload** picks up the changes.
+Setting `LIBRARY_SCAN_INTERVAL_MINUTES=0` keeps only startup and manual scans.
+
+When the original disappears, the scanner can follow an identical file
+to another path, including a previously skipped duplicate. The track ID,
+playlist entries, likes and history stay intact. To add new recordings,
+use the mounted folder or upload them through the app.
+
+Missing tracks disappear from the catalog, playlists and the next offline
+snapshot. Restore the same file or upload it again within 30 days to
+recover the recording. The scanner can remove the database entry after
+that period. It skips inaccessible subtrees and suspends permanent
+removal while the entire source folder is empty.
+
 ## Retry a failed scan
 
 After a read or import failure, the scanner retries the file on the first

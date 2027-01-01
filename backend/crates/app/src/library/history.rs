@@ -34,11 +34,11 @@ pub struct RecordPlayRequest {
 }
 
 pub async fn list(db: &PgPool, user: Uuid, page: PageRequest) -> AppResult<Paged<HistoryEntryDto>> {
-    let total = sqlx::query_scalar!(r#"SELECT count(*) AS "count!" FROM listening_history WHERE user_id = $1"#, user)
+    let total = sqlx::query_scalar!(r#"SELECT count(*) AS "count!" FROM listening_history h JOIN readable_tracks t ON t.id=h.track_id WHERE user_id = $1"#, user)
         .fetch_one(db)
         .await?;
     let rows = sqlx::query!(
-        "SELECT id, track_id, played_at, playback_position FROM listening_history
+        "SELECT h.id, track_id, played_at, playback_position FROM listening_history h JOIN readable_tracks t ON t.id=h.track_id
          WHERE user_id = $1 ORDER BY played_at DESC LIMIT $2 OFFSET $3",
         user,
         page.limit(),
@@ -66,7 +66,7 @@ pub async fn list(db: &PgPool, user: Uuid, page: PageRequest) -> AppResult<Paged
 
 pub async fn recent(db: &PgPool, user: Uuid, page: PageRequest) -> AppResult<Paged<TrackDto>> {
     let total = sqlx::query_scalar!(
-        r#"SELECT count(DISTINCT track_id) AS "count!" FROM listening_history WHERE user_id = $1"#,
+        r#"SELECT count(DISTINCT track_id) AS "count!" FROM listening_history h JOIN readable_tracks t ON t.id=h.track_id WHERE user_id = $1"#,
         user
     )
     .fetch_one(db)
@@ -77,7 +77,7 @@ pub async fn recent(db: &PgPool, user: Uuid, page: PageRequest) -> AppResult<Pag
 
 pub(crate) async fn recent_items(db: &PgPool, user: Uuid, page: PageRequest) -> AppResult<Vec<TrackDto>> {
     let ids = sqlx::query_scalar!(
-        r#"SELECT track_id AS "track_id!" FROM listening_history WHERE user_id = $1
+        r#"SELECT track_id AS "track_id!" FROM listening_history h JOIN readable_tracks t ON t.id=h.track_id WHERE user_id = $1
            GROUP BY track_id ORDER BY max(played_at) DESC LIMIT $2 OFFSET $3"#,
         user,
         page.limit(),

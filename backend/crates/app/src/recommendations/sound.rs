@@ -103,7 +103,7 @@ pub fn groups(found: &[Match], dismissed: &HashSet<(Uuid, Uuid)>) -> Vec<Duplica
 async fn signature(db: &PgPool) -> sqlx::Result<Signature> {
     let row = sqlx::query!(
         r#"SELECT recording_revision AS "recording_revision!",
-                  (SELECT count(*) FROM tracks) AS "tracks!",
+                  (SELECT count(*) FROM readable_tracks) AS "tracks!",
                   (SELECT count(*) FROM track_fingerprints) AS "fingerprints!",
                   (SELECT max(analyzed_at) FROM track_cues) AS analyzed_at FROM catalog_revision"#
     )
@@ -121,7 +121,7 @@ async fn load(db: &PgPool) -> sqlx::Result<Vec<Recording>> {
     let rows = sqlx::query!(
         r#"SELECT t.id AS "id!", t.duration_seconds AS "duration_seconds!", t.title AS "title!",
                   ar.name AS "artist_name!", f.fingerprint AS "fingerprint?"
-           FROM tracks t
+           FROM readable_tracks t
            JOIN artists ar ON ar.id = t.artist_id
            LEFT JOIN track_fingerprints f ON f.track_id = t.id"#
     )

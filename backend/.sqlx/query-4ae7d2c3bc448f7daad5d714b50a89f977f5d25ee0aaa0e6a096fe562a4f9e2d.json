@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, track_id, played_at, playback_position FROM listening_history\n         WHERE user_id = $1 ORDER BY played_at DESC LIMIT $2 OFFSET $3",
+  "query": "SELECT h.id, track_id, played_at, playback_position FROM listening_history h JOIN readable_tracks t ON t.id=h.track_id\n         WHERE user_id = $1 ORDER BY played_at DESC LIMIT $2 OFFSET $3",
   "describe": {
     "columns": [
       {
@@ -62,5 +62,5 @@
       false
     ]
   },
-  "hash": "75fee549f23a23bf5686f691e07a21b6a8e0470eddab5aca2195f5df714aad7a"
+  "hash": "4ae7d2c3bc448f7daad5d714b50a89f977f5d25ee0aaa0e6a096fe562a4f9e2d"
 }

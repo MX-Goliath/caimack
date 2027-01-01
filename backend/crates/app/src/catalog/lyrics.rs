@@ -247,7 +247,7 @@ struct StoredLyrics {
 const SELECT_LYRICS: &str =
     "SELECT l.track_id,l.plain,l.synced,l.source,l.provider,l.source_format,l.attribution,l.original_lyrics,
                 t.title AS track_title,ar.name AS track_artist
-         FROM track_lyrics l JOIN tracks t ON t.id=l.track_id JOIN artists ar ON ar.id=t.artist_id";
+         FROM track_lyrics l JOIN readable_tracks t ON t.id=l.track_id JOIN artists ar ON ar.id=t.artist_id";
 
 pub async fn get(db: &PgPool, track_id: Uuid) -> AppResult<Option<LyricsDto>> {
     let mut query = sqlx::QueryBuilder::new(SELECT_LYRICS);

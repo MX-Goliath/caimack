@@ -60,7 +60,17 @@ pub(crate) struct Leftovers {
 }
 
 impl Leftovers {
+    // Expiring a missing recording must never unlink a file that arrived
+    // between the last existence check and post-commit cleanup.
+    pub(crate) async fn remove_missing(self, storage: &Storage) {
+        self.cleanup(storage, false).await;
+    }
+
     pub(crate) async fn remove(self, storage: &Storage) {
+        self.cleanup(storage, true).await;
+    }
+
+    async fn cleanup(self, storage: &Storage, delete_audio: bool) {
         if self.covers.is_empty() && self.tracks.is_empty() {
             return;
         }
@@ -70,7 +80,9 @@ impl Leftovers {
                 storage.delete_cover_blocking(&cover);
             }
             for (file_path, content_hash) in self.tracks {
-                storage.delete_blocking(&file_path);
+                if delete_audio {
+                    storage.delete_blocking(&file_path);
+                }
                 storage.delete_transcodes_blocking(&content_hash);
             }
         })

@@ -117,8 +117,12 @@ impl Storage {
         Path::new(relative).components().next() == Some(Component::Normal(LIBRARY_DIRECTORY.as_ref()))
     }
 
+    pub(crate) fn library_path(&self) -> PathBuf {
+        self.root.join(LIBRARY_DIRECTORY)
+    }
+
     pub async fn library_root(&self) -> Option<PathBuf> {
-        let root = self.root.join(LIBRARY_DIRECTORY);
+        let root = self.library_path();
         tokio::fs::metadata(&root).await.ok()?.is_dir().then_some(root)
     }
 

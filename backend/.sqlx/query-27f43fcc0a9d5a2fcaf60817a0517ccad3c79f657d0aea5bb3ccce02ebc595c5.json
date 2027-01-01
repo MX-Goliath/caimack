@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT ranked.id, ranked.name, ranked.track_count AS \"track_count!\",\n                  ARRAY(SELECT a.id FROM (\n                            SELECT DISTINCT album_id FROM tracks\n                            WHERE genre_id = ranked.id AND album_id IS NOT NULL\n                        ) t JOIN albums a ON a.id = t.album_id\n                        WHERE a.cover_path IS NOT NULL ORDER BY t.album_id LIMIT $2) AS \"cover_album_ids!\"\n           FROM (\n               SELECT g.id, g.name, (SELECT count(*)::int FROM tracks WHERE genre_id = g.id) AS track_count\n               FROM genres g ORDER BY track_count DESC, g.name COLLATE \"C\" LIMIT $1\n           ) ranked",
+  "query": "SELECT ranked.id, ranked.name, ranked.track_count AS \"track_count!\",\n                  ARRAY(SELECT a.id FROM (\n                            SELECT DISTINCT album_id FROM readable_tracks\n                            WHERE genre_id = ranked.id AND album_id IS NOT NULL\n                        ) t JOIN albums a ON a.id = t.album_id\n                        WHERE a.cover_path IS NOT NULL ORDER BY t.album_id LIMIT $2) AS \"cover_album_ids!\"\n           FROM (\n               SELECT g.id, g.name, (SELECT count(*)::int FROM readable_tracks WHERE genre_id = g.id) AS track_count\n               FROM genres g ORDER BY track_count DESC, g.name COLLATE \"C\" LIMIT $1\n           ) ranked",
   "describe": {
     "columns": [
       {
@@ -51,5 +51,5 @@
       null
     ]
   },
-  "hash": "9de5b75bc9b3206f2b06deff8be07de061802c51966b9c678cd8c38706302d48"
+  "hash": "27f43fcc0a9d5a2fcaf60817a0517ccad3c79f657d0aea5bb3ccce02ebc595c5"
 }

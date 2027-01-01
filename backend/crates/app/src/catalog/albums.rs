@@ -13,8 +13,8 @@ use crate::{AppError, AppResult};
 
 const ALBUM_SELECT: &str = "
     SELECT a.id, a.title, a.artist_id, ar.name AS artist_name, a.year,
-           (SELECT count(*)::int FROM tracks at WHERE at.album_id = a.id) AS track_count,
-           (SELECT COALESCE(SUM(at.duration_seconds), 0)::int FROM tracks at WHERE at.album_id = a.id) AS duration_seconds,
+           (SELECT count(*)::int FROM readable_tracks at WHERE at.album_id = a.id) AS track_count,
+           (SELECT COALESCE(SUM(at.duration_seconds), 0)::int FROM readable_tracks at WHERE at.album_id = a.id) AS duration_seconds,
            a.cover_path IS NOT NULL AS has_cover, a.created_at";
 
 const ALBUM_FROM: &str = " FROM albums a JOIN artists ar ON ar.id = a.artist_id";
@@ -136,7 +136,7 @@ pub async fn detail(db: &PgPool, user: Uuid, id: Uuid) -> AppResult<AlbumDetailD
     let tracks = tracks::fetch(db, query).await?;
 
     let genres = sqlx::query_scalar::<_, String>(
-        "SELECT g.name FROM tracks t JOIN genres g ON g.id = t.genre_id
+        "SELECT g.name FROM readable_tracks t JOIN genres g ON g.id = t.genre_id
          WHERE t.album_id = $1 AND btrim(g.name) <> ''
          GROUP BY g.name ORDER BY count(*) DESC, g.name",
     )

@@ -408,6 +408,16 @@ try {
     () => evaluate(`${pageNumber} === "Page 1 of 2"`),
     "pagination in the Tracks tab",
   );
+  // Keep the tab open while the server hides and restores the recording.
+  await until(() => server.state.routes.includes("/api/sync/status"), "catalog revision");
+  const firstTrack = 'document.querySelector("#content").innerText.includes("Offline Track")';
+  await until(() => evaluate(firstTrack), "first track before removal");
+  server.state.present = false;
+  server.state.catalogRevision += "x";
+  await until(() => evaluate(`!${firstTrack}`), "catalog removal without navigation", 25000);
+  server.state.present = true;
+  server.state.catalogRevision += "x";
+  await until(() => evaluate(firstTrack), "catalog recovery without navigation", 25000);
   await command("Emulation.setDeviceMetricsOverride", {
     ...desktopViewport,
     width: 390,

@@ -173,6 +173,10 @@ fn russian(template: &str) -> Option<&'static str> {
         "The server could not confirm whether the file was saved." => "Сервер не смог подтвердить сохранение файла.",
         "The file could not be read." => "Не удалось прочитать файл.",
         "The file changed while it was being read." => "Файл изменился во время чтения.",
+        "The restored file does not match the missing recording." => {
+            "Восстановленный файл отличается от пропавшей записи."
+        }
+        "The music folder is empty. Is the drive connected?" => "Папка с музыкой пуста. Проверьте подключение диска.",
         "The file is waiting for another scan." => "После ошибки файл ожидает повторной проверки.",
         "The file now has the same content as another track." => "Теперь содержимое файла совпадает с другим треком.",
         "The file could not be processed." => "Файл не удалось обработать.",

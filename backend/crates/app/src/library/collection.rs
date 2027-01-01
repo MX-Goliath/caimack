@@ -50,24 +50,24 @@ pub(crate) fn stream<'e>(
         "SELECT 'album' AS kind, a.id, a.title, ar.name AS subtitle,
         a.cover_path IS NOT NULL AS has_image, NULL::uuid AS cover_track_id, NULL::jsonb[] AS cover_tracks,
         l.folder_id, l.saved_at,
-        (SELECT count(*)::int FROM tracks t WHERE t.album_id=a.id) AS track_count,
+        (SELECT count(*)::int FROM readable_tracks t WHERE t.album_id=a.id) AS track_count,
         0::int AS album_count,
-        (SELECT COALESCE(sum(t.duration_seconds),0)::int FROM tracks t WHERE t.album_id=a.id) AS duration_seconds,
+        (SELECT COALESCE(sum(t.duration_seconds),0)::int FROM readable_tracks t WHERE t.album_id=a.id) AS duration_seconds,
         a.year
         FROM library_items l JOIN albums a ON a.id=l.album_id JOIN artists ar ON ar.id=a.artist_id WHERE l.user_id=$1
         UNION ALL SELECT 'artist', a.id, a.name, '', a.image_path IS NOT NULL, NULL::uuid, NULL::jsonb[],
         l.folder_id, l.saved_at,
-        (SELECT count(*)::int FROM track_artists ta WHERE ta.artist_id=a.id),
+        (SELECT count(*)::int FROM track_artists ta JOIN readable_tracks t ON t.id=ta.track_id WHERE ta.artist_id=a.id),
         (SELECT count(*)::int FROM albums aa WHERE aa.artist_id=a.id),
         0::int, NULL::int
         FROM library_items l JOIN artists a ON a.id=l.artist_id WHERE l.user_id=$1
         UNION ALL SELECT 'playlist', p.id, p.name, u.username, p.cover_path IS NOT NULL,
-        (SELECT pt.track_id FROM playlist_tracks pt JOIN tracks t ON t.id=pt.track_id
+        (SELECT pt.track_id FROM playlist_tracks pt JOIN readable_tracks t ON t.id=pt.track_id
          JOIN albums a ON a.id=t.album_id WHERE pt.playlist_id=p.id AND a.cover_path IS NOT NULL
          ORDER BY pt.position, pt.id LIMIT 1), {COVER_TRACKS_SQL}, l.folder_id, l.saved_at,
-        (SELECT count(*)::int FROM playlist_tracks pt WHERE pt.playlist_id=p.id), 0::int,
+        (SELECT count(*)::int FROM playlist_tracks pt JOIN readable_tracks t ON t.id=pt.track_id WHERE pt.playlist_id=p.id), 0::int,
         (SELECT COALESCE(sum(t.duration_seconds),0)::int FROM playlist_tracks pt
-         JOIN tracks t ON t.id=pt.track_id WHERE pt.playlist_id=p.id), NULL::int
+         JOIN readable_tracks t ON t.id=pt.track_id WHERE pt.playlist_id=p.id), NULL::int
         FROM library_items l JOIN playlists p ON p.id=l.playlist_id JOIN users u ON u.id=p.user_id
         WHERE l.user_id=$1 AND (p.user_id=$1 OR p.is_public)
         ORDER BY saved_at DESC, kind, id",

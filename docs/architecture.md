@@ -98,7 +98,7 @@ to book progress.
    streams support byte ranges. FFmpeg prepares HLS assets under writable
    storage, with analysis and transcoding sharing a concurrency budget.
 3. Scanning links recognized moves back to existing track IDs and gives
-   missing files a 30-day grace period. Audio replacement invalidates
+   missing tracks a 30-day recovery period while keeping them out of playable lists. Audio replacement invalidates
    derived data. App-managed renames and tag exports use filesystem journals
    and preserve identity when the encoded audio is unchanged.
 4. If enabled, the [embedding pipeline](mert.md#recommendation-pipeline)
@@ -113,7 +113,7 @@ to book progress.
 
 | Job and consumer | When it runs | Recovery and cancellation |
 | --- | --- | --- |
-| Music files → catalog | After 15 s, on request and every `LIBRARY_SCAN_INTERVAL_MINUTES` (default 60, zero disables periodic scans). Automatic scans skip unchanged files with consistent records. | Replay rename and tag journals before scanning. When enabled, check pending edits every 30 s. Interrupted edits resume from the journal. |
+| Music files → catalog | After 15 s, on request, after filesystem changes settle for 2 s and every `LIBRARY_SCAN_INTERVAL_MINUTES` (default 60, zero disables watching and periodic scans). Automatic scans skip unchanged files with consistent records. | Replay rename and tag journals before scanning. When enabled, check pending edits every 30 s. Interrupted edits resume from the journal. |
 | Audiobooks → book library | While enabled, on activation, on request and at the scan interval. | Disabling cancels scanning. The next scan reconciles files. |
 | Covers, artist images and lyrics → catalog and player | Notifications wake separate queues. Workers check due jobs at startup and every 30 s when idle. Discover missing work after 60 s, then daily or after 5 s for a full batch of 500. | Interrupted claims expire after 10 min. Errors back off from 1 min to 6 h plus 0–29 s. Recheck misses and instrumentals after 7 days, high-quality lyrics after 30 days, other successes after a day. |
 | Audio → seek bar, transitions, normalization, duplicate detection and [MERT](mert.md#recommendation-pipeline) | After 20 s and every 30 s. After an empty pass, check the catalog revision first. Recheck all candidates after 5 min even if unchanged. | Stop decoding on cancellation. Retry unavailable MERT on the next pass and recorded analysis failures after 7 days. |

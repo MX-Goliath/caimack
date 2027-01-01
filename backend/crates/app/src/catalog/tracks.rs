@@ -127,7 +127,7 @@ pub fn select(user: Uuid) -> QueryBuilder<Postgres> {
             c.outro_start_seconds, c.tempo_bpm, c.loudness_lufs, c.true_peak_db, c.loudness_range_lu,
             c.musical_key",
     );
-    query.push(" FROM tracks t JOIN artists ar ON ar.id = t.artist_id");
+    query.push(" FROM readable_tracks t JOIN artists ar ON ar.id = t.artist_id");
     push_track_joins(&mut query);
     query
 }
@@ -140,7 +140,7 @@ pub async fn fetch<'e>(db: impl sqlx::PgExecutor<'e>, mut query: QueryBuilder<Po
 fn push_page_from(query: &mut QueryBuilder<Postgres>) {
     // tracks.artist_id is a required foreign key. A left join lets PostgreSQL
     // skip artists entirely when counting or sorting without artist fields.
-    query.push(" FROM tracks t LEFT JOIN artists ar ON ar.id = t.artist_id");
+    query.push(" FROM readable_tracks t LEFT JOIN artists ar ON ar.id = t.artist_id");
     push_track_joins(query);
 }
 
@@ -200,7 +200,7 @@ pub async fn get(db: &PgPool, user: Uuid, id: Uuid) -> AppResult<TrackDto> {
 }
 
 pub async fn require(db: &PgPool, id: Uuid) -> AppResult<()> {
-    let exists = sqlx::query_scalar!(r#"SELECT EXISTS (SELECT 1 FROM tracks WHERE id = $1) AS "exists!""#, id)
+    let exists = sqlx::query_scalar!(r#"SELECT EXISTS (SELECT 1 FROM readable_tracks WHERE id = $1) AS "exists!""#, id)
         .fetch_one(db)
         .await?;
     if exists { Ok(()) } else { Err(AppError::not_found("Track not found.")) }

@@ -31,7 +31,7 @@ const HLS = /^\/api\/tracks\/([0-9a-f-]+)\/hls\//i;
 const VERSIONED_HLS = /\/hls\/[a-f0-9]{64}\/(low|normal)\/(index\.m3u8|media\.m4s)$/i;
 
 const UNCACHEABLE_API =
-  /^\/api\/(auth|me|connect|audiobooks|experiments|music(?:\/|$)|tracks\/[^/]+\/stream|playback\/|library\/(scan|enrichment)|integrations\/[^/]+\/imports(?:\/|$))/i;
+  /^\/api\/(auth|me|connect|audiobooks|experiments|music(?:\/|$)|sync\/status|tracks\/[^/]+\/stream|playback\/|library\/(scan|enrichment)|integrations\/[^/]+\/imports(?:\/|$))/i;
 const DOWNLOADED_CHAPTER = /^\/__caimack\/audiobooks\/[^/]+\/[^/]+\/audio\/[^/]+$/;
 
 let maintenance = Promise.resolve();

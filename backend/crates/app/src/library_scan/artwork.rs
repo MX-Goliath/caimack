@@ -38,7 +38,7 @@ pub(super) async fn fill_missing(
         r#"WITH folders AS (
             SELECT DISTINCT t.album_id, regexp_replace(f.path, '(^|/)[^/]+$', '') AS folder
             FROM library_files f JOIN tracks t ON t.id = f.track_id AND t.file_path = 'library/' || f.path
-            WHERE f.status = $1 AND f.missing_since IS NULL
+            WHERE f.status = $1 AND t.missing_since IS NULL
         ), counted AS (
             SELECT album_id, folder, count(*) OVER (PARTITION BY folder) = 1 AS only_album FROM folders
         )

@@ -157,14 +157,14 @@ impl Recommendations {
         let deferred_reason = (result.deferred && !updating).then_some("tooLarge");
         let layout = result.points;
         if layout.is_empty() {
-            let total_tracks = sqlx::query_scalar("SELECT count(*) FROM tracks").fetch_one(&self.db).await?;
+            let total_tracks = sqlx::query_scalar("SELECT count(*) FROM readable_tracks").fetch_one(&self.db).await?;
             return Ok(LibraryMapDto { points: Vec::new(), total_tracks, updating, deferred_reason });
         }
 
         let tracks: HashMap<Uuid, PointTrack> = sqlx::query_as!(
             PointTrack,
-            r#"SELECT t.id, t.title, ar.name AS artist, t.album_id, al.cover_path IS NOT NULL AS "has_cover!", g.name AS "genre?"
-               FROM tracks t JOIN artists ar ON ar.id = t.artist_id
+            r#"SELECT t.id AS "id!", t.title AS "title!", ar.name AS artist, t.album_id, al.cover_path IS NOT NULL AS "has_cover!", g.name AS "genre?"
+               FROM readable_tracks t JOIN artists ar ON ar.id = t.artist_id
                LEFT JOIN albums al ON al.id = t.album_id LEFT JOIN genres g ON g.id = t.genre_id"#
         )
         .fetch_all(&self.db)
